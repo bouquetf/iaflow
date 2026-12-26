@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.1.1
+
+- Annulation de la mise à jour si un autre processus a changé le verrou pendant la préparation.
+
 ## 0.1.0
 
 - Installation hors ligne des skills de planification, de réalisation et de revue, avec deux profils Codex.

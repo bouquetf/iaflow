@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path"
 	"strings"
@@ -81,6 +82,15 @@ func syncFiles(root *os.Root, base, next snapshot, dry bool) error {
 	previous, err := read(root, lockPath)
 	if err != nil {
 		return err
+	}
+	var current snapshot
+	if previous != nil {
+		if err := json.Unmarshal([]byte(*previous), &current); err != nil {
+			return err
+		}
+	}
+	if (previous == nil) != (base.Files == nil) || current.Schema != base.Schema || current.Version != base.Version || !maps.Equal(current.Files, base.Files) {
+		return errors.New("workflow lock changed during planning, retry with the current base")
 	}
 	if !equal(previous, &value) {
 		plan = append(plan, change{lockPath, previous, &value})

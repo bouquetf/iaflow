@@ -104,6 +104,23 @@ func TestThreeWay(t *testing.T) {
 	}
 }
 
+func TestStaleBase(t *testing.T) {
+	r := project(t)
+	base := catalog(t)
+	must(t, syncFiles(r, snapshot{}, base, false))
+	stale := catalog(t)
+	stale.Version = "older"
+	next := catalog(t)
+	next.Files["AGENTS.md"] = "replacement"
+	if syncFiles(r, stale, next, false) == nil {
+		t.Fatal("accepted stale base")
+	}
+	check(t, r, "AGENTS.md", base.Files["AGENTS.md"])
+	if syncFiles(r, snapshot{}, next, false) == nil {
+		t.Fatal("accepted concurrent initialization")
+	}
+}
+
 func TestRollback(t *testing.T) {
 	r := project(t)
 	must(t, r.WriteFile("AGENTS.md.iaflow-tmp", []byte("busy"), 0644))

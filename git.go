@@ -2,9 +2,8 @@ package main
 
 import (
 	"bytes"
-	"io"
-
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
