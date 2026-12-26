@@ -1,12 +1,12 @@
-# Journal des versions
+# Changelog
 
 ## 0.1.1
 
-- Annulation de la mise à jour si un autre processus a changé le verrou pendant la préparation.
+- Stop the update if another process changes the workflow lock during planning.
 
 ## 0.1.0
 
-- Installation hors ligne des skills de planification, de réalisation et de revue, avec deux profils Codex.
-- Conservation des instructions AGENTS.md existantes avec `--skip-agents-md`.
-- Comparaison des personnalisations avec le catalogue d’origine et export sélectif de correctifs Git.
-- Prévisualisation et mise à jour par fusion à trois versions avec arrêt en cas de conflit.
+- Install planning, implementation and review skills offline with two Codex agent profiles.
+- Preserve existing project instructions with `--skip-agents-md`.
+- Compare local changes with the original catalog and export selected changes as Git patches.
+- Preview updates and apply three-way merges. Stop before writing any files if a conflict occurs.

@@ -1,5 +1,9 @@
 # Contributing to IAFlow
 
+## Language policy
+
+Use English for everything published to GitHub, including code, comments, tests, documentation, examples, agent instructions, commit messages, pull requests, issues and release notes. Check the staged changes and publication text before pushing or posting.
+
 ## Bring an improvement back from a project
 
 Record the result of `iaflow status` and the real problem you solved. Select only the files needed to reproduce the improvement. The command accepts tracked paths and new skills or agent profiles using the same directory conventions.
@@ -30,7 +34,7 @@ go vet ./...
 git diff --check
 ```
 
-Include the catalog, generated files and lock together. Use English for code and commit messages. Open a pull request describing the anonymized use case, expected result, tests, limitations and migration impact. Once released, run the new binary in the original project and verify that the local change is reconciled.
+Include the catalog, generated files and lock together. Open a pull request describing the anonymized use case, expected result, tests, limitations and migration impact. Once released, run the new binary in the original project and verify that the local change is reconciled.
 
 ## Maintainers
 
