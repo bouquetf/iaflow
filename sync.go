@@ -74,6 +74,14 @@ func syncFiles(root *os.Root, base, next snapshot, dry bool) error {
 	if len(conflicts) > 0 {
 		return fmt.Errorf("nothing applied, resolve conflicts first: %w", errors.Join(conflicts...))
 	}
+	return commitPlan(root, base, next, plan, dry)
+}
+
+// Apply file changes and the lock together, rolling back earlier writes on failure.
+func commitPlan(root *os.Root, base, next snapshot, plan []change, dry bool) error {
+	if err := next.validate(); err != nil {
+		return err
+	}
 	data, err := json.MarshalIndent(next, "", "  ")
 	if err != nil {
 		return err
@@ -89,7 +97,7 @@ func syncFiles(root *os.Root, base, next snapshot, dry bool) error {
 			return err
 		}
 	}
-	if (previous == nil) != (base.Files == nil) || current.Schema != base.Schema || current.Version != base.Version || !maps.Equal(current.Files, base.Files) {
+	if (previous == nil) != (base.Files == nil) || current.Schema != base.Schema || current.Version != base.Version || !maps.Equal(current.Files, base.Files) || !maps.Equal(current.Extensions, base.Extensions) {
 		return errors.New("workflow lock changed during planning, retry with the current base")
 	}
 	if !equal(previous, &value) {

@@ -16,22 +16,23 @@ import (
 	"unicode/utf8"
 )
 
-const version = "0.1.1"
+const version = "0.2.0"
 const lockPath = ".iaflow/workflow.lock"
 
 //go:embed all:catalog
 var bundled embed.FS
 
 type snapshot struct {
-	Schema  int               `json:"schema"`
-	Version string            `json:"version"`
-	Files   map[string]string `json:"files"`
+	Schema     int               `json:"schema"`
+	Version    string            `json:"version"`
+	Files      map[string]string `json:"files"`
+	Extensions map[string]string `json:"extensions,omitempty"`
 }
 
 var allowed = regexp.MustCompile(`^(AGENTS\.md|\.agents/skills/[a-z][a-z0-9_-]*/SKILL\.md|\.codex/agents/[a-z][a-z0-9_-]*\.toml)$`)
 
 func readCatalog() (snapshot, error) {
-	s := snapshot{1, version, map[string]string{}}
+	s := snapshot{Schema: 1, Version: version, Files: map[string]string{}}
 	err := fs.WalkDir(bundled, "catalog", func(name string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -47,8 +48,11 @@ func readCatalog() (snapshot, error) {
 }
 
 func (s snapshot) validate() error {
-	if s.Schema != 1 || s.Version == "" || len(s.Files) == 0 {
+	if (s.Schema != 1 && s.Schema != 2) || s.Version == "" || s.Files == nil || len(s.Files)+len(s.Extensions) == 0 {
 		return errors.New("invalid or unsupported workflow lock")
+	}
+	if err := s.validateExtensions(); err != nil {
+		return err
 	}
 	for name, data := range s.Files {
 		if !allowed.MatchString(name) || !filepath.IsLocal(name) || data == "" || strings.ContainsRune(data, 0) {
@@ -115,6 +119,11 @@ func load(root *os.Root) (snapshot, error) {
 const usage = `iaflow - portable development workflow
 Run at the project root
   init [--dry-run] [--skip-agents-md]   Install the bundled workflow
+  scan                      Inventory existing workflow files
+  compare                   Compare local and bundled components
+  adopt [--dry-run] [PATH...]  Track existing files without replacing them
+  migrate (--dry-run | --apply) PATH...  Apply selected catalog components
+  contribute prepare PATH...  Print a selected patch for review
   status                    Compare tracked files with the installed base
   doctor                    Check the lock and missing files
   diff                      Print a Git patch against the installed base
@@ -128,6 +137,10 @@ func run(root *os.Root, args []string, next snapshot) error {
 		return nil
 	}
 	cmd := args[0]
+	switch cmd {
+	case "scan", "compare", "adopt", "migrate":
+		return adoption(root, cmd, args[1:], next)
+	}
 	skip := cmd == "init" && slices.Contains(args[1:], "--skip-agents-md")
 	if skip {
 		args = slices.DeleteFunc(args, func(s string) bool { return s == "--skip-agents-md" })
@@ -161,11 +174,25 @@ func run(root *os.Root, args []string, next snapshot) error {
 	list := names(base.Files)
 	switch cmd {
 	case "update":
+		if base.Schema == 2 {
+			target := snapshot{Schema: 2, Version: next.Version, Files: map[string]string{}, Extensions: base.Extensions}
+			for name := range base.Files {
+				text, ok := next.Files[name]
+				if !ok {
+					return fmt.Errorf("catalog no longer contains %s, review manually", name)
+				}
+				target.Files[name] = text
+			}
+			return syncFiles(root, base, target, dry)
+		}
 		if _, managed := base.Files["AGENTS.md"]; !managed {
 			delete(next.Files, "AGENTS.md")
 		}
 		return syncFiles(root, base, next, dry)
 	case "contribute":
+		if len(args) > 1 && args[1] == "prepare" {
+			args = args[1:]
+		}
 		if len(args) < 2 {
 			return errors.New("select at least one workflow file")
 		}
@@ -187,6 +214,22 @@ func run(root *os.Root, args []string, next snapshot) error {
 			fmt.Println("modified", name)
 			changed++
 		}
+	}
+	for _, name := range names(base.Extensions) {
+		value, err := read(root, name)
+		if err != nil {
+			return err
+		}
+		if value == nil {
+			fmt.Println("missing extension", name)
+			missing++
+		} else if fingerprint(*value) != base.Extensions[name] {
+			fmt.Println("modified extension", name)
+			changed++
+		}
+	}
+	if base.Schema == 2 {
+		fmt.Printf("%d local extensions, ", len(base.Extensions))
 	}
 	fmt.Printf("%d managed, %d modified, %d missing\n", len(list), changed, missing)
 	if cmd == "doctor" && missing > 0 {

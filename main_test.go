@@ -153,8 +153,10 @@ func TestLink(t *testing.T) {
 	if err := os.Symlink(t.TempDir(), filepath.Join(r.Name(), ".agents")); err != nil {
 		t.Skip(err)
 	}
-	if run(r, []string{"init"}, catalog(t)) == nil {
-		t.Fatal("accepted symlink")
+	for _, cmd := range []string{"init", "scan", "adopt", "compare"} {
+		if run(r, []string{cmd}, catalog(t)) == nil {
+			t.Fatalf("%s accepted symlink", cmd)
+		}
 	}
 }
 

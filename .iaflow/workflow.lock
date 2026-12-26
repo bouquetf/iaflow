@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "version": "0.1.1",
+  "version": "0.2.0",
   "files": {
     ".agents/skills/iaflow-build/SKILL.md": "---\nname: iaflow-build\ndescription: Implement one planned change and gather repeatable evidence.\n---\n\n# Implement one planned change and gather repeatable evidence\n\nRead the accepted scope and inspect existing tests.\nReproduce the issue or add a failing check where practical.\nImplement the smallest complete change.\nKeep secrets and local evidence out of tracked files.\nRun targeted checks followed by the relevant project suite.\nRecord commands, outcomes, skipped checks and reasons.\nReview the diff for unrelated files and update user documentation.\nHand the exact revision or working diff and acceptance criteria to review.\n",
     ".agents/skills/iaflow-plan/SKILL.md": "---\nname: iaflow-plan\ndescription: Plan a bounded change with verifiable acceptance criteria.\n---\n\n# Plan a bounded change with verifiable acceptance criteria\n\nRead the request, project conventions and current Git status.\nIdentify the user outcome, dependencies and excluded work.\nRecord a small plan in the existing tracker or response.\nFor each acceptance criterion name an observable result, a negative case and a check.\nIdentify affected contracts, permissions, data migrations and rollback risks.\nSplit work by ownership and serialize overlapping edits.\nResolve material ambiguity before editing.\nLeave dependent stories outside scope.\n",

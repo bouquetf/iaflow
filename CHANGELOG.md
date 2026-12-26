@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- Inventory existing workflows and show potential role overlaps for human review.
+- Adopt existing components with a schema 2 lock, preserving project instructions and local extension content.
+- Preview and apply selected catalog migrations without installing unrelated files.
+- Prepare selected contributions with `iaflow contribute prepare`. Existing contribution commands remain compatible.
+
 ## 0.1.1
 
 - Stop the update if another process changes the workflow lock during planning.
