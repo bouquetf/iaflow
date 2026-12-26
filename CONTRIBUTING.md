@@ -1,0 +1,37 @@
+# Contributing to IAFlow
+
+## Bring an improvement back from a project
+
+Record the result of `iaflow status` and the real problem you solved. Select only the files needed to reproduce the improvement. The command accepts tracked paths and new skills or agent profiles using the same directory conventions.
+
+```sh
+iaflow contribute .agents/skills/iaflow-review/SKILL.md > review.patch
+```
+
+Use a UTF-8 preserving shell. In Windows PowerShell use `cmd /c "iaflow contribute .agents/skills/iaflow-review/SKILL.md > review.patch"` to preserve Git patch bytes. Inspect all lines, including unchanged context, for secrets, internal paths and project-specific details. No automatic redaction is performed.
+
+In a clean IAFlow clone, start a branch and apply the reviewed patch. If the catalog has changed, compare with the installed version and port your changes manually.
+
+```sh
+git switch -c improve-review
+git apply --check ../review.patch
+git apply ../review.patch
+git diff -- catalog
+```
+
+Edit the authoritative templates under catalog. Keep project-specific settings out of shared guidance. Add a regression test for new behavior. Refresh the installed copy used by IAFlow itself.
+
+```sh
+go run . update --dry-run
+go run . update
+go run . doctor
+go test ./...
+go vet ./...
+git diff --check
+```
+
+Include the catalog, generated files and lock together. Use English for code and commit messages. Open a pull request describing the anonymized use case, expected result, tests, limitations and migration impact. Once released, run the new binary in the original project and verify that the local change is reconciled.
+
+## Maintainers
+
+The CLI and bundled catalog share one version in main.go. Update it before tagging a release, refresh the installed copy, update CHANGELOG.md and check the diff. The tag must match the version prefixed with v. The release workflow tests the three operating systems before publishing six binaries and SHA256SUMS. Never replace an existing release tag.

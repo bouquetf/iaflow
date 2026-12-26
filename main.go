@@ -1,0 +1,212 @@
+package main
+
+import (
+	"bytes"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+const version = "0.1.0"
+const lockPath = ".iaflow/workflow.lock"
+
+//go:embed all:catalog
+var bundled embed.FS
+
+type snapshot struct {
+	Schema  int               `json:"schema"`
+	Version string            `json:"version"`
+	Files   map[string]string `json:"files"`
+}
+
+var allowed = regexp.MustCompile(`^(AGENTS\.md|\.agents/skills/[a-z][a-z0-9_-]*/SKILL\.md|\.codex/agents/[a-z][a-z0-9_-]*\.toml)$`)
+
+func readCatalog() (snapshot, error) {
+	s := snapshot{1, version, map[string]string{}}
+	err := fs.WalkDir(bundled, "catalog", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		data, err := bundled.ReadFile(name)
+		s.Files[strings.TrimPrefix(name, "catalog/")] = string(data)
+		return err
+	})
+	if err != nil {
+		return s, err
+	}
+	return s, s.validate()
+}
+
+func (s snapshot) validate() error {
+	if s.Schema != 1 || s.Version == "" || len(s.Files) == 0 {
+		return errors.New("invalid or unsupported workflow lock")
+	}
+	for name, data := range s.Files {
+		if !allowed.MatchString(name) || !filepath.IsLocal(name) || data == "" || strings.ContainsRune(data, 0) {
+			return fmt.Errorf("invalid workflow entry %q", name)
+		}
+	}
+	return nil
+}
+
+func names(sets ...map[string]string) []string {
+	var list []string
+	for _, set := range sets {
+		for k := range set {
+			list = append(list, k)
+		}
+	}
+	slices.Sort(list)
+	return slices.Compact(list)
+}
+
+// Refuse links even when their targets are inside the project.
+func read(root *os.Root, name string) (*string, error) {
+	for dir := name; dir != "."; dir = path.Dir(dir) {
+		info, err := root.Lstat(dir)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode()&fs.ModeSymlink != 0 || (dir == name && !info.Mode().IsRegular()) || (dir != name && !info.IsDir()) {
+			return nil, fmt.Errorf("unsafe path %s", dir)
+		}
+	}
+	data, err := root.ReadFile(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
+		return nil, fmt.Errorf("expected UTF-8 text in %s", name)
+	}
+	value := strings.ReplaceAll(string(data), "\r\n", "\n")
+	return &value, nil
+}
+
+func load(root *os.Root) (snapshot, error) {
+	var s snapshot
+	data, err := read(root, lockPath)
+	if err != nil {
+		return s, err
+	}
+	if data == nil {
+		return s, errors.New("no workflow.lock here, run iaflow init at the project root")
+	}
+	if err = json.Unmarshal([]byte(*data), &s); err != nil {
+		return s, err
+	}
+	return s, s.validate()
+}
+
+const usage = `iaflow - portable development workflow
+Run at the project root
+  init [--dry-run] [--skip-agents-md]   Install the bundled workflow
+  status                    Compare tracked files with the installed base
+  doctor                    Check the lock and missing files
+  diff                      Print a Git patch against the installed base
+  contribute PATH...        Print a patch for selected workflow files only
+  update [--dry-run]        Reconcile with the bundled workflow
+  version                   Print the CLI and bundled workflow version`
+
+func run(root *os.Root, args []string, next snapshot) error {
+	if len(args) == 0 || args[0] == "help" || args[0] == "--help" {
+		fmt.Println(usage)
+		return nil
+	}
+	cmd := args[0]
+	skip := cmd == "init" && slices.Contains(args[1:], "--skip-agents-md")
+	if skip {
+		args = slices.DeleteFunc(args, func(s string) bool { return s == "--skip-agents-md" })
+		delete(next.Files, "AGENTS.md")
+	}
+	dry := len(args) == 2 && args[1] == "--dry-run"
+	if len(args) > 1 && cmd != "contribute" && !(dry && (cmd == "init" || cmd == "update")) {
+		return errors.New(usage)
+	}
+	switch cmd {
+	case "version":
+		fmt.Println("iaflow", version, "workflow", next.Version)
+		return nil
+	case "init":
+		data, err := read(root, lockPath)
+		if err != nil {
+			return err
+		}
+		if data != nil {
+			return errors.New("already initialized, use update")
+		}
+		return syncFiles(root, snapshot{}, next, dry)
+	case "status", "doctor", "diff", "contribute", "update":
+	default:
+		return errors.New(usage)
+	}
+	base, err := load(root)
+	if err != nil {
+		return err
+	}
+	list := names(base.Files)
+	switch cmd {
+	case "update":
+		if _, managed := base.Files["AGENTS.md"]; !managed {
+			delete(next.Files, "AGENTS.md")
+		}
+		return syncFiles(root, base, next, dry)
+	case "contribute":
+		if len(args) < 2 {
+			return errors.New("select at least one workflow file")
+		}
+		return patch(os.Stdout, root, base, args[1:])
+	case "diff":
+		return patch(os.Stdout, root, base, list)
+	}
+	fmt.Printf("Installed %s, bundled %s\n", base.Version, next.Version)
+	changed, missing := 0, 0
+	for _, name := range list {
+		value, err := read(root, name)
+		if err != nil {
+			return err
+		}
+		if value == nil {
+			fmt.Println("missing", name)
+			missing++
+		} else if *value != base.Files[name] {
+			fmt.Println("modified", name)
+			changed++
+		}
+	}
+	fmt.Printf("%d managed, %d modified, %d missing\n", len(list), changed, missing)
+	if cmd == "doctor" && missing > 0 {
+		return errors.New("restore missing files from Git or resolve local deletions")
+	}
+	return nil
+}
+
+func main() {
+	next, err := readCatalog()
+	if err == nil {
+		var root *os.Root
+		root, err = os.OpenRoot(".")
+		if err == nil {
+			err = run(root, os.Args[1:], next)
+			root.Close()
+		}
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "iaflow:", err)
+		os.Exit(1)
+	}
+}
