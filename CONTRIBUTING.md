@@ -9,8 +9,10 @@ Use English for everything published to GitHub, including code, comments, tests,
 Record the result of `iaflow status` and the real problem you solved. Select only the files needed to reproduce the improvement. The command accepts tracked paths and new skills or agent profiles using the same directory conventions.
 
 ```sh
-iaflow contribute .agents/skills/iaflow-review/SKILL.md > review.patch
+iaflow contribute prepare .agents/skills/iaflow-review/SKILL.md > review.patch
 ```
+
+The original `iaflow contribute PATH...` form remains available. A local extension appears as a complete new file. Generalize the content, translate it to English and review all context before sharing. Only the selected entry files are included. Check references to scripts and supporting resources separately.
 
 Use a UTF-8 preserving shell. In Windows PowerShell use `cmd /c "iaflow contribute .agents/skills/iaflow-review/SKILL.md > review.patch"` to preserve Git patch bytes. Inspect all lines, including unchanged context, for secrets, internal paths and project-specific details. No automatic redaction is performed.
 

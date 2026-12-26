@@ -37,6 +37,40 @@ Review and commit the files created under `.agents/skills/` and `.codex/agents/`
 
 In Codex, try “Use iaflow-plan to plan a date filter, including edge cases and tests.” After implementing the change with `iaflow-build`, request a review with `iaflow-review`. The `iaflow_builder` and `iaflow_reviewer` profiles separate responsibilities when delegation is allowed. The CLI installs the instructions. Your assistant follows them under your project's rules.
 
+## Adopt an existing workflow
+
+Use IAFlow 0.2 or newer. Commit your current workflow and lock on a dedicated branch before adoption. The same steps work with an existing 0.1 installation.
+
+```sh
+iaflow scan
+iaflow compare
+iaflow adopt --dry-run
+iaflow adopt
+iaflow doctor
+git status --short
+```
+
+- `scan` lists `AGENTS.md`, skill entry points and agent profiles. It counts Python files directly under `tools/` without running or adopting them. Component IDs start with a lowercase ASCII letter and contain lowercase letters, digits, hyphens or underscores.
+- `compare` reports missing files, catalog matches, customizations and conflicts. A question mark indicates a possible role overlap inferred from the name. Review the files yourself before deciding whether they serve the same purpose.
+- `adopt` writes only `.iaflow/workflow.lock`. It keeps existing baselines and skips unmanaged `AGENTS.md` by default. Matching catalog files become managed. Other skills and profiles remain local extensions. The lock records their paths and SHA-256 digests after CRLF normalization. It never includes the local extension text. Repeating adoption preserves the original digests.
+- To select components, pass paths to `adopt`. If an existing file differs from the catalog at the same path, automatic adoption stops. Explicitly selecting it accepts the bundled text as the comparison baseline and keeps the local edits. Selecting `AGENTS.md` also opts it into future diffs and updates.
+- `status` and `doctor` report changes to local extensions. `diff` covers managed files only. A missing tracked file fails `doctor`. Review the lock before committing it. Older clients reject adopted locks (schema 2).
+
+### Migrate selected components
+
+Adoption never installs missing catalog files. To add or reconcile a specific catalog component, preview and then explicitly apply the same selection.
+
+```sh
+iaflow migrate --dry-run .agents/skills/iaflow-plan/SKILL.md
+iaflow migrate --apply .agents/skills/iaflow-plan/SKILL.md
+iaflow doctor
+git diff
+```
+
+Migration recalculates the plan at execution time. It keeps differently named local components intact. Resolve overlapping roles in your project instructions. A conflict blocks the entire plan. After adoption, `update` refreshes only managed components and stops if one disappears upstream. The lock version records the last full refresh. Individual file baselines govern merges after a partial migration.
+
+To undo adoption before migration, restore the previous lock from Git or remove only the newly created lock if none existed. After migration, revert the dedicated commit containing the lock and affected files together.
+
 ## Improve the workflow
 
 Edit a skill in your project and test it on a real task. Run `iaflow status` to compare managed files with the installed baseline. Use `iaflow doctor` to check the lock structure and identify missing files. Local edits are allowed. Run `iaflow diff` to inspect them.
@@ -61,7 +95,7 @@ To resolve a conflict, save your edits in Git, restore the original text from th
 
 If a write fails, IAFlow attempts to restore the previous files. Avoid concurrent writes. An abrupt interruption can leave temporary files or a partial update. Use Git to restore the lock and managed files together. Use a local filesystem that supports hard links.
 
-## Scope of version 0.1
+## Scope of version 0.2
 
 The standalone catalog excludes IA Cockpit's Python scripts, Jenkins configuration and business rules. IAFlow does not run pipelines or publish contributions. Review the lock and instructions before trusting them in your project.
 
