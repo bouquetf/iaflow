@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Add an approval-gated deployment skill and agent for verified default branch integrations.
+
 ## 0.3.0
 
 - Add `iaflow check-nfr` to check non-functional requirement IDs across specifications, stories and tasks.

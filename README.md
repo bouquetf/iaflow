@@ -1,6 +1,6 @@
 # IAFlow
 
-IAFlow is a Go CLI that installs a Codex workflow in a repository, tracks local changes and helps you contribute improvements to the shared catalog. The binary includes three skills for planning, implementation and review, two agent profiles and an `AGENTS.md` file.
+IAFlow is a Go CLI that installs a Codex workflow in a repository, tracks local changes and helps you contribute improvements to the shared catalog. The binary includes four skills for planning, implementation, review and deployment, three agent profiles and an `AGENTS.md` file.
 
 ## Trace required outcomes
 
@@ -120,3 +120,24 @@ If a write fails, IAFlow attempts to restore the previous files. Avoid concurren
 The standalone catalog excludes IA Cockpit's Python scripts, Jenkins configuration and business rules. IAFlow does not run pipelines or publish contributions. Review the lock and instructions before trusting them in your project.
 
 See the [changelog](CHANGELOG.md).
+
+## Deployment after integration
+
+After a merge, the coordinator invokes `iaflow_deployer` with `iaflow-deploy`.
+For example, ask it to check the latest integrated revision for the local
+environment. Supply a trusted project runbook with target, artifact mapping,
+verification, locking and recovery commands. The agent reports any missing
+prerequisites and waits for explicit release approval. The CLI installs this
+workflow. It does not install a background watcher or deploy during updates.
+
+Existing repositories can preview with `iaflow update --dry-run`, apply
+`iaflow update` and check `iaflow doctor`. If AGENTS.md is locally managed,
+add the post-merge handoff there as well.
+
+Adopted workflows only update previously selected components. To add
+deployment, review and apply the following selection before updating.
+
+```sh
+iaflow migrate --dry-run .agents/skills/iaflow-deploy/SKILL.md .codex/agents/iaflow_deployer.toml
+iaflow migrate --apply .agents/skills/iaflow-deploy/SKILL.md .codex/agents/iaflow_deployer.toml
+```

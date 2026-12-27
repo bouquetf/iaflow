@@ -66,6 +66,8 @@ func TestAdoptLegacyLock(t *testing.T) {
 	old := catalog(t)
 	old.Version = "0.1.1"
 	delete(old.Files, "AGENTS.md")
+	delete(old.Files, ".agents/skills/iaflow-deploy/SKILL.md")
+	delete(old.Files, ".codex/agents/iaflow_deployer.toml")
 	must(t, syncFiles(r, snapshot{}, old, false))
 	putComponent(t, r, bundledPlan, "custom")
 	putComponent(t, r, localPlan, "local")
