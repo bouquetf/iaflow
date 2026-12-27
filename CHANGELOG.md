@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- Add `iaflow check-nfr` to check non-functional requirement IDs across specifications, stories and tasks.
+- Update the planning, build and review skills to trace requirements and verification evidence.
+- Run `iaflow update` to refresh managed skills. Existing projects can adopt the Markdown convention gradually.
+
 ## 0.2.0
 
 - Inventory existing workflows and show potential role overlaps for human review.

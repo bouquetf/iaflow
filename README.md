@@ -115,7 +115,7 @@ To resolve a conflict, save your edits in Git, restore the original text from th
 
 If a write fails, IAFlow attempts to restore the previous files. Avoid concurrent writes. An abrupt interruption can leave temporary files or a partial update. Use Git to restore the lock and managed files together. Use a local filesystem that supports hard links.
 
-## Scope of version 0.2
+## Scope of version 0.3
 
 The standalone catalog excludes IA Cockpit's Python scripts, Jenkins configuration and business rules. IAFlow does not run pipelines or publish contributions. Review the lock and instructions before trusting them in your project.
 
