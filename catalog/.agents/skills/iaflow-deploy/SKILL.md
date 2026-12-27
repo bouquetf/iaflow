@@ -5,8 +5,14 @@ description: Check the integrated default branch and deploy an approved revision
 
 # Deploy after integration
 
-The coordinator invokes iaflow_deployer after a confirmed merge into the
-configured default branch, including fixes and closures. With delegation
+After a confirmed integration, including fixes and closures, check the project
+configuration. When .iaflow/project.yaml exists, run iaflow doctor and
+iaflow plan deploy. Follow the returned local skill and conventions. Stop if
+invalid or disabled. A manual trigger waits for a separate request. For
+after-merge, the coordinator invokes iaflow_deployer to prepare the plan.
+Require results for every declared check. For recovery, use iaflow plan rollback
+only under a separate mandate. Without a manifest, use the existing trusted
+project runbook. Without either, report blocked. With delegation
 disabled, follow the same steps in the parent and disclose that substitution.
 Always report a deployment outcome separately from integration and cleanup.
 

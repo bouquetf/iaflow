@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add optional local project conventions, capability bindings and read-only deployment plans. Validate project manifests in doctor.
+
 - Add an approval-gated deployment skill and agent for verified default branch integrations.
 
 ## 0.3.0

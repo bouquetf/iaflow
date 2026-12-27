@@ -120,6 +120,9 @@ const usage = `iaflow - portable development workflow
 Run at the project root
   init [--dry-run] [--skip-agents-md]   Install the bundled workflow
   check-nfr STORY TASK... --spec SPEC...  Check required coverage in Markdown
+  configure [--dry-run]     Create a project configuration with deployment disabled
+  capabilities              Validate and list project skill bindings
+  plan CAPABILITY [--json]  Show the selected project procedure without executing it
   scan                      Inventory existing workflow files
   compare                   Compare local and bundled components
   adopt [--dry-run] [PATH...]  Track existing files without replacing them
@@ -139,6 +142,8 @@ func run(root *os.Root, args []string, next snapshot) error {
 	}
 	cmd := args[0]
 	switch cmd {
+	case "configure", "capabilities", "plan":
+		return projectCommand(root, args)
 	case "check-nfr":
 		return checkNFR(root, args[1:])
 	case "scan", "compare", "adopt", "migrate":
@@ -235,6 +240,11 @@ func run(root *os.Root, args []string, next snapshot) error {
 		fmt.Printf("%d local extensions, ", len(base.Extensions))
 	}
 	fmt.Printf("%d managed, %d modified, %d missing\n", len(list), changed, missing)
+	if cmd == "doctor" {
+		if _, err := projectSettings(root, true); err != nil {
+			return err
+		}
+	}
 	if cmd == "doctor" && missing > 0 {
 		return errors.New("restore missing files from Git or resolve local deletions")
 	}

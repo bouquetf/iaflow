@@ -26,3 +26,8 @@ Avoid repeating a sufficient automated check manually. Document design tradeoffs
 and apply specialist reviews only where relevant or explicitly required.
 
 After a verified merge, hand the coordinator the tested revision and evidence for iaflow-deploy. Reviewers must not deploy.
+
+If .iaflow/project.yaml exists, check iaflow doctor and iaflow capabilities.
+Read the declared conventions and use iaflow plan CAPABILITY for applicable
+review and documentation bindings. Apply the local procedures within the assigned scope.
+Do not recursively invoke this skill or treat configuration as permission.

@@ -38,7 +38,7 @@ You can also build from a clone with Go 1.25 or later.
 go build -trimpath -ldflags="-s -w" -o iaflow .
 ```
 
-On Windows, use `-o iaflow.exe`. IAFlow has no external Go dependencies. Git is required to generate patches and merge concurrent changes.
+On Windows, use `-o iaflow.exe`. IAFlow uses the pinned go.yaml.in/yaml/v3 module to read project configuration. Git is required to generate patches and merge concurrent changes.
 
 ## Set up a project
 
@@ -117,13 +117,74 @@ If a write fails, IAFlow attempts to restore the previous files. Avoid concurren
 
 ## Scope of version 0.3
 
-The standalone catalog excludes IA Cockpit's Python scripts, Jenkins configuration and business rules. IAFlow does not run pipelines or publish contributions. Review the lock and instructions before trusting them in your project.
+Keep application scripts, pipeline configuration and business rules in the consuming project. IAFlow does not run pipelines or publish contributions. Review the lock and instructions before trusting them in your project.
 
 See the [changelog](CHANGELOG.md).
 
+## Project capabilities
+
+After `init` or `adopt`, use `iaflow configure --dry-run` to preview a project
+manifest. `iaflow configure` creates `.iaflow/project.yaml` once, with deployment
+disabled. Edit the project name, language and actual default branch before
+enabling any integration. Commit the manifest, local skills and runbook with
+your project. Neither the manifest nor local procedures belong in the shared
+catalog. Repositories without a manifest can continue using their existing
+workflow.
+
+For example, a project that already has these local files could declare:
+
+```yaml
+project:
+  name: example
+  default_branch: trunk
+  language: en
+conventions:
+  contributing: CONTRIBUTING.md
+  deployment: docs/release.md
+skills:
+  build: project-build
+  test: project-test
+  deploy: project-deploy
+  rollback: project-rollback
+deployment:
+  enabled: true
+  trigger: after-merge
+  approval: required
+  environment: staging
+  checks: [readiness, homepage]
+  requires: [scripts/deliver.sh]
+```
+
+Each skill identifier resolves to `.agents/skills/IDENTIFIER/SKILL.md` with
+matching YAML front matter. Add other capability names such as `design`,
+`review`, `documentation` or `cleanup` as needed. Use lowercase letters,
+digits, underscores and hyphens, starting with a letter. Conventions and
+required files are repository-relative UTF-8 files. Symlinks and path
+traversal are rejected. Keep secrets outside the manifest. Use `iaflow adopt`
+with selected local entry paths to track local extensions.
+
+```sh
+iaflow doctor
+iaflow capabilities
+iaflow plan build
+iaflow plan deploy
+iaflow plan deploy --json
+```
+
+Doctor checks declared files and bindings in addition to the workflow lock.
+Capabilities lists the local procedures. Plan resolves one capability without
+executing scripts or inspecting live infrastructure. Adapters can consume
+the JSON object and must stop on a nonzero exit. The project owns the meaning
+and implementation of each named check. An enabled deployment requires a
+project deploy skill, the generic deployment skill and agent, a target, a
+nonempty list of checks and explicit human approval. A disabled deployment
+blocks both deploy and rollback plans. `manual` waits for a request.
+`after-merge` asks the coordinator to prepare a plan after integration.
+Neither trigger is a background hook. Recovery requires separate approval.
+
 ## Deployment after integration
 
-After a merge, the coordinator invokes `iaflow_deployer` with `iaflow-deploy`.
+With after-merge enabled, the coordinator invokes `iaflow_deployer` with `iaflow-deploy`.
 For example, ask it to check the latest integrated revision for the local
 environment. Supply a trusted project runbook with target, artifact mapping,
 verification, locking and recovery commands. The agent reports any missing
