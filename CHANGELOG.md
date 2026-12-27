@@ -1,10 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
-- Add optional local project conventions, capability bindings and read-only deployment plans. Validate project manifests in doctor.
-
-- Add an approval-gated deployment skill and agent for verified default branch integrations.
+- Create an optional project manifest with `iaflow configure` and validate local conventions and skill bindings with `iaflow doctor`.
+- List project skills with `iaflow capabilities` and preview a procedure with `iaflow plan CAPABILITY`. Use `--json` for automation.
+- Add a deployment skill and agent for verified default branch integrations. Deployment is disabled by default and requires explicit human approval.
+- Run `iaflow update --dry-run` to preview catalog changes. Existing projects can continue without a manifest.
 
 ## 0.3.0
 
