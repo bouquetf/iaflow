@@ -14,3 +14,13 @@ After fixes rerun affected checks and review the new candidate.
 Report GO only with evidence, residual risks and reviewer identity.
 Distinguish self-review from independent review.
 A GO does not authorize publication or merge.
+
+Compare the specification and actual impact with the story and task IDs.
+Verify the assertions and candidate evidence behind each required outcome.
+Report missing or failed required checks as blockers. Record recommendations
+separately. Do not turn a declined check, tool example or exploratory finding
+into a new obligation without user approval. Report demonstrated violations
+under their existing requirements and track unrelated prior defects separately.
+Follow the agreed diagnostic policy. Distinguish errors from advisory warnings.
+Avoid repeating a sufficient automated check manually. Document design tradeoffs
+and apply specialist reviews only where relevant or explicitly required.

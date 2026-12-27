@@ -119,6 +119,7 @@ func load(root *os.Root) (snapshot, error) {
 const usage = `iaflow - portable development workflow
 Run at the project root
   init [--dry-run] [--skip-agents-md]   Install the bundled workflow
+  check-nfr STORY TASK... --spec SPEC...  Check required coverage in Markdown
   scan                      Inventory existing workflow files
   compare                   Compare local and bundled components
   adopt [--dry-run] [PATH...]  Track existing files without replacing them
@@ -138,6 +139,8 @@ func run(root *os.Root, args []string, next snapshot) error {
 	}
 	cmd := args[0]
 	switch cmd {
+	case "check-nfr":
+		return checkNFR(root, args[1:])
 	case "scan", "compare", "adopt", "migrate":
 		return adoption(root, cmd, args[1:], next)
 	}

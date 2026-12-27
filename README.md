@@ -2,6 +2,26 @@
 
 IAFlow is a Go CLI that installs a Codex workflow in a repository, tracks local changes and helps you contribute improvements to the shared catalog. The binary includes three skills for planning, implementation and review, two agent profiles and an `AGENTS.md` file.
 
+## Trace required outcomes
+
+Define each mandatory non-functional outcome in a specification under a unique
+heading such as `### NFR-A11Y-001`. Explain when it applies and how to verify it.
+Keep recommendations and declined checks outside these headings. In a story
+and each task, list the applicable IDs on one line, for example
+`- NFR: NFR-A11Y-001 NFR-PERF-002`. Use `- NFR: NONE` if none apply and explain
+why on the following line.
+
+```sh
+iaflow check-nfr story.md task-001.md task-002.md --spec requirements.md
+```
+
+Pass project-relative paths, including completed tasks and all relevant
+specifications. The command reads plain Markdown lines, ignores fenced examples
+and checks declared IDs without changing files or requiring initialization.
+Unknown IDs, duplicate definitions and uncovered requirements fail the check.
+Review scope, exclusions and actual evidence separately. Existing projects
+can keep their manual review process until they adopt the convention.
+
 ## Install
 
 Download the binary for your platform from [GitHub Releases](https://github.com/bouquetf/iaflow/releases). Choose `darwin` for macOS. Compare the file's SHA-256 digest with the entry in `SHA256SUMS`, rename the binary to `iaflow` or `iaflow.exe`, and place it on your PATH. On Linux and macOS, run `chmod +x iaflow` to make it executable.

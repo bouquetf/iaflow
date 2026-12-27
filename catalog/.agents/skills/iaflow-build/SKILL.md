@@ -13,3 +13,11 @@ Run targeted checks followed by the relevant project suite.
 Record commands, outcomes, skipped checks and reasons.
 Review the diff for unrelated files and update user documentation.
 Hand the exact revision or working diff and acceptance criteria to review.
+
+Carry assigned requirement IDs into the work and record the expected outcome,
+observed result, candidate revision and evidence for each. Run focused checks
+after each task and the applicable full suites on the final candidate.
+Add a regression test for each fix where practical. Reuse evidence only when
+inputs, environment and scope still match and delivery policy permits it.
+Check accessibility on affected journeys. A keyboard trace can show focus
+movement but cannot establish what a screen reader actually announced.
