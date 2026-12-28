@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Configure required, recommended and optional UI viewport widths per project.
+  Inspect the policy with `iaflow capabilities` or `iaflow plan test --json`.
+
 ## 0.4.0
 
 - Create an optional project manifest with `iaflow configure` and validate local conventions and skill bindings with `iaflow doctor`.

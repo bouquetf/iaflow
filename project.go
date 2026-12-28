@@ -24,6 +24,7 @@ type projectConfig struct {
 	} `yaml:"project"`
 	Conventions map[string]string `yaml:"conventions"`
 	Skills      map[string]string `yaml:"skills"`
+	Validation  *validationConfig `yaml:"validation,omitempty"`
 	Deployment  struct {
 		Enabled     bool     `yaml:"enabled"`
 		Trigger     string   `yaml:"trigger"`
@@ -164,6 +165,11 @@ func (c *projectConfig) validate(root *os.Root) error {
 			return fmt.Errorf("%s: %w", k, err)
 		}
 	}
+	if c.Validation != nil {
+		if err := c.Validation.Viewports.validate(); err != nil {
+			return fmt.Errorf("validation.viewports: %w", err)
+		}
+	}
 	if d.Approval != "" && d.Approval != "required" {
 		return errors.New("deployment approval must be required")
 	}
@@ -226,34 +232,51 @@ func projectCommand(root *os.Root, args []string) error {
 			return fmt.Errorf("undeclared capability %q", key)
 		}
 	}
+	return c.writePlan(os.Stdout, key, machine)
+}
+
+func (c *projectConfig) writePlan(out io.Writer, key string, machine bool) error {
+	d := c.Deployment
+	showValidation := c.Validation != nil && key != "deploy" && key != "rollback"
 	if machine {
-		return json.NewEncoder(os.Stdout).Encode(map[string]any{
+		plan := map[string]any{
 			"project": c.Project.Name, "default_branch": c.Project.Branch, "language": c.Project.Language,
 			"capability": key, "skill": c.Skills[key], "conventions": c.Conventions, "environment": d.Environment,
 			"trigger": d.Trigger, "approval": d.Approval, "checks": d.Checks, "requires": d.Requires,
-		})
-	}
-	fmt.Printf("Project %s, branch %s, language %s\n", c.Project.Name, c.Project.Branch, c.Project.Language)
-	for _, key := range names(c.Conventions) {
-		fmt.Printf("Read %s: %s\n", key, c.Conventions[key])
-	}
-	if args[0] == "capabilities" {
-		for _, key := range names(c.Skills) {
-			fmt.Printf("%s: %s\n", key, skillEntry(c.Skills[key]))
 		}
-		fmt.Printf("Deployment enabled: %t\n", c.Deployment.Enabled)
+		if showValidation {
+			plan["validation"] = c.Validation
+		}
+		return json.NewEncoder(out).Encode(plan)
+	}
+	fmt.Fprintf(out, "Project %s, branch %s, language %s\n", c.Project.Name, c.Project.Branch, c.Project.Language)
+	for _, key := range names(c.Conventions) {
+		fmt.Fprintf(out, "Read %s: %s\n", key, c.Conventions[key])
+	}
+	if showValidation {
+		for _, group := range c.Validation.Viewports.groups() {
+			if len(group.widths) > 0 {
+				fmt.Fprintf(out, "UI viewports (CSS px), %s: %v\n", group.name, group.widths)
+			}
+		}
+	}
+	if key == "" {
+		for _, key := range names(c.Skills) {
+			fmt.Fprintf(out, "%s: %s\n", key, skillEntry(c.Skills[key]))
+		}
+		fmt.Fprintf(out, "Deployment enabled: %t\n", c.Deployment.Enabled)
 		return nil
 	}
-	fmt.Printf("Plan only. Follow %s\n", skillEntry(c.Skills[key]))
+	fmt.Fprintf(out, "Plan only. Follow %s\n", skillEntry(c.Skills[key]))
 	if key == "deploy" || key == "rollback" {
-		fmt.Printf("Target %s. Trigger %s. Agent iaflow_deployer.\n", d.Environment, d.Trigger)
-		fmt.Println("Verify integrated revision and evidence. Require separate human approval before action.")
+		fmt.Fprintf(out, "Target %s. Trigger %s. Agent iaflow_deployer.\n", d.Environment, d.Trigger)
+		fmt.Fprintln(out, "Verify integrated revision and evidence. Require separate human approval before action.")
 		for _, name := range d.Requires {
-			fmt.Println("Required file:", name)
+			fmt.Fprintln(out, "Required file:", name)
 		}
-		fmt.Println("Verify:", strings.Join(d.Checks, ", "))
+		fmt.Fprintln(out, "Verify:", strings.Join(d.Checks, ", "))
 		if key == "deploy" && c.Skills["rollback"] != "" {
-			fmt.Println("Recovery requires separate approval:", skillEntry(c.Skills["rollback"]))
+			fmt.Fprintln(out, "Recovery requires separate approval:", skillEntry(c.Skills["rollback"]))
 		}
 	}
 	return nil

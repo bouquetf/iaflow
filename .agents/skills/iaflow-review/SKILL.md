@@ -31,3 +31,10 @@ If .iaflow/project.yaml exists, check iaflow doctor and iaflow capabilities.
 Read the declared conventions and use iaflow plan CAPABILITY for applicable
 review and documentation bindings. Apply the local procedures within the assigned scope.
 Do not recursively invoke this skill or treat configuration as permission.
+
+For affected UI journeys, compare evidence with validation.viewports in
+the project plan. Missing or failing required widths block approval.
+Record recommended checks separately. Optional widths are exploratory.
+An issue confined to a non-required width does not block by itself.
+Check whether it also violates another requirement. Without a policy,
+follow existing project requirements.

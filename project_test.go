@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -107,5 +109,77 @@ func TestDisabledAndManualPlans(t *testing.T) {
 		}
 		putComponent(t, r, projectPath, strings.Replace(exampleProject, "after-merge", "manual", 1))
 		must(t, run(r, args, catalog(t)))
+	}
+}
+
+func TestViewportValidation(t *testing.T) {
+	r := configuredProject(t)
+	const prefix = "validation:\n  viewports:\n    "
+	manifest := exampleProject + prefix + "required: [1280, 1440, 412]\n    recommended: [768, 1920]\n    optional: [320]\n"
+	putComponent(t, r, projectPath, manifest)
+	must(t, run(r, []string{"doctor"}, catalog(t)))
+	must(t, run(r, []string{"update"}, catalog(t)))
+	check(t, r, projectPath, manifest)
+	for _, bad := range []string{
+		"required: [0]", "required: [-1]", "required: [412.5]", "required: [412.0]",
+		"required: ['412']", "required: [null]", "required: 412", "required: [412, 412]",
+		"required: [412]\n    optional: [412]", "recommended: [768]\n    optional: [768]",
+		"optional: []", "mandatory: [412]", "optional: [320]\n    extra: [900]",
+	} {
+		putComponent(t, r, projectPath, exampleProject+prefix+bad+"\n")
+		for _, cmd := range [][]string{{"doctor"}, {"capabilities"}, {"plan", "verify", "--json"}} {
+			if err := run(r, cmd, catalog(t)); err == nil || !strings.Contains(err.Error(), projectPath) {
+				t.Errorf("%v failed to reject %q with a manifest error: %v", cmd, bad, err)
+			}
+		}
+	}
+}
+
+func TestViewportPlans(t *testing.T) {
+	r := configuredProject(t)
+	plan := func(key string, machine bool) string {
+		t.Helper()
+		c, err := projectSettings(r, false)
+		must(t, err)
+		var out strings.Builder
+		must(t, c.writePlan(&out, key, machine))
+		return out.String()
+	}
+	legacy := plan("verify", true)
+	if strings.Contains(legacy, "validation") || strings.Contains(plan("", false), "viewports") {
+		t.Fatal("unexpected default viewport policy")
+	}
+	deploy := plan("deploy", true)
+	manifest := strings.Replace(exampleProject, "  verify:", "  test: local-delivery\n  verify:", 1)
+	putComponent(t, r, projectPath, manifest+`validation:
+  viewports:
+    required: [1280, 1440, 412]
+    recommended: [768, 1920]
+    optional: [320]
+`)
+	for _, key := range []string{"", "test", "verify"} {
+		out := plan(key, false)
+		for _, want := range []string{"required: [1280 1440 412]", "recommended: [768 1920]", "optional: [320]"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("missing %q in %q", want, out)
+			}
+		}
+	}
+	var result struct {
+		Capability string
+		Skill      string
+		Validation struct{ Viewports map[string][]int }
+	}
+	must(t, json.Unmarshal([]byte(plan("test", true)), &result))
+	want := map[string][]int{"required": {1280, 1440, 412}, "recommended": {768, 1920}, "optional": {320}}
+	if result.Capability != "test" || result.Skill != "local-delivery" || !reflect.DeepEqual(result.Validation.Viewports, want) {
+		t.Fatalf("unexpected test plan: %+v", result)
+	}
+	if plan("deploy", true) != deploy || strings.Contains(plan("deploy", false), "viewports") {
+		t.Fatal("viewport policy changed deployment plan")
+	}
+	putComponent(t, r, projectPath, exampleProject+"validation:\n  viewports:\n    optional: [360]\n")
+	if out := plan("verify", true); !strings.Contains(out, `"viewports":{"optional":[360]}`) {
+		t.Fatalf("unexpected partial policy: %s", out)
 	}
 }

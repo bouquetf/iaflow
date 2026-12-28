@@ -26,3 +26,8 @@ If .iaflow/project.yaml exists, check iaflow doctor and iaflow capabilities.
 Read the declared conventions and use iaflow plan CAPABILITY for applicable
 build and test bindings. Apply the local procedures within the assigned scope.
 Do not recursively invoke this skill or treat configuration as permission.
+
+For affected UI journeys, use the project's validation.viewports policy.
+Check required CSS pixel widths in order and record results per width.
+Report recommended checks separately. Leave optional widths out of routine
+runs. Without a policy, follow existing project requirements.

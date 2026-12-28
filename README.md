@@ -167,6 +167,7 @@ with selected local entry paths to track local extensions.
 iaflow doctor
 iaflow capabilities
 iaflow plan build
+iaflow plan test --json
 iaflow plan deploy
 iaflow plan deploy --json
 ```
@@ -181,6 +182,41 @@ nonempty list of checks and explicit human approval. A disabled deployment
 blocks both deploy and rollback plans. `manual` waits for a request.
 `after-merge` asks the coordinator to prepare a plan after integration.
 Neither trigger is a background hook. Recovery requires separate approval.
+
+### UI viewport widths
+
+Add this optional section at the top level of `.iaflow/project.yaml` for
+affected UI journeys. The example uses CSS pixels. No widths are built in.
+
+```yaml
+validation:
+  viewports:
+    required: [1280, 1440, 412]
+    recommended: [768, 1920]
+    optional: [320]
+```
+
+- **Required** widths need passing evidence for each affected journey.
+- **Recommended** widths are advisory. Report gaps separately.
+- **Optional** widths are for exploration outside routine runs. A defect
+  limited to a recommended or optional width does not block approval by
+  itself. Check whether it violates another requirement.
+
+Provide at least one width across the three lists. Omit unused lists.
+Use positive integers and list each width only once. Order within each
+list is preserved. Use browser viewport widths rather than physical
+display resolutions.
+
+Run `iaflow doctor` to validate the manifest and `iaflow capabilities` to
+see the policy. For a bound test skill, `iaflow plan test --json` exposes
+the lists under `validation.viewports`. Empty lists are omitted. The same
+policy is available in all plans except deploy and rollback. Project test
+runners can read these lists to select cases. IAFlow does not run tests
+or rewrite existing browser suites.
+
+Upgrade the CLI before adding this section. Older versions reject unknown
+fields. Use `iaflow update --dry-run` to review the bundled skill changes.
+Projects without the section keep their existing validation rules.
 
 ## Deployment after integration
 
