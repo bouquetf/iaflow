@@ -24,7 +24,9 @@ can keep their manual review process until they adopt the convention.
 
 ## Install
 
-Download the binary for your platform from [GitHub Releases](https://github.com/bouquetf/iaflow/releases). Choose `darwin` for macOS. Compare the file's SHA-256 digest with the entry in `SHA256SUMS`, rename the binary to `iaflow` or `iaflow.exe`, and place it on your PATH. On Linux and macOS, run `chmod +x iaflow` to make it executable.
+Download the binary for your platform from [GitHub Releases](https://github.com/bouquetf/iaflow/releases). Compare the file's SHA-256 digest with the entry in `SHA256SUMS`, rename the binary to `iaflow` or `iaflow.exe`, and place it on your PATH. On Linux and macOS, run `chmod +x iaflow` to make it executable.
+
+On macOS, choose `iaflow-darwin-arm64` for Apple Silicon or `iaflow-darwin-amd64` for Intel. The release workflow cross-compiles both binaries on Linux without running native macOS tests.
 
 On Windows x64, run this PowerShell command in your downloads folder to calculate the digest.
 

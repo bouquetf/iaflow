@@ -40,4 +40,6 @@ Include the catalog, generated files and lock together. Open a pull request desc
 
 ## Maintainers
 
-The CLI and bundled catalog share one version in main.go. Update it before tagging a release, refresh the installed copy, update CHANGELOG.md and check the diff. The tag must match the version prefixed with v. The release workflow tests the three operating systems before publishing six binaries and SHA256SUMS. Never replace an existing release tag.
+The CLI and bundled catalog share one version in main.go. Update it before tagging a release, refresh the installed copy, update CHANGELOG.md and check the diff. The tag must match the version prefixed with v. Never replace an existing release tag.
+
+The release workflow runs tests on Linux and Windows. It then builds all six binaries on Linux and publishes them with SHA256SUMS. The macOS builds for amd64 and arm64 are cross-compiled without native macOS tests.

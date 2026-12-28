@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.1
+
+- Run release tests on Linux and Windows so macOS runner shortages no longer
+  block publication. Linux still cross-compiles macOS binaries for Intel and
+  Apple Silicon. These binaries are not tested on macOS.
+
 ## 0.5.0
 
 - Configure required, recommended and optional UI viewport widths per project.
