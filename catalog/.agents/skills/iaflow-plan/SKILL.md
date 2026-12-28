@@ -24,6 +24,10 @@ For older projects without IDs, review the existing obligations manually.
 Check indirect impact too. Running a UI suite for a packaging change does not
 by itself require a manual accessibility audit.
 
+For security checks, identify the authorized target, scope and expected
+evidence. Agree which checks require a human and whether manual evidence
+can satisfy each requirement. Keep mandatory automated gates explicit.
+
 If .iaflow/project.yaml exists, check iaflow doctor and iaflow capabilities.
 Read the declared conventions and use iaflow plan CAPABILITY for applicable
 plan and design bindings. Apply the local procedures within the assigned scope.

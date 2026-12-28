@@ -27,6 +27,12 @@ and apply specialist reviews only where relevant or explicitly required.
 
 After a verified merge, hand the coordinator the tested revision and evidence for iaflow-deploy. Reviewers must not deploy.
 
+Accept manual security evidence only where project policy permits it.
+Check the requirement, exact candidate, environment, date, expected and
+observed outcomes and sanitized evidence reference. Missing, stale or
+failed evidence blocks approval for a required check. A manual result
+cannot replace a mandatory automated gate.
+
 If .iaflow/project.yaml exists, check iaflow doctor and iaflow capabilities.
 Read the declared conventions and use iaflow plan CAPABILITY for applicable
 review and documentation bindings. Apply the local procedures within the assigned scope.
