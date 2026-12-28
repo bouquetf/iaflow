@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.2
+
+- Clarify how to plan manual security checks, resume interrupted checks and
+  review evidence for the exact release candidate. Mandatory automated checks
+  still apply. Run `iaflow update` to refresh the planning, build and review skills.
+
 ## 0.5.1
 
 - Run release tests on Linux and Windows so macOS runner shortages no longer
