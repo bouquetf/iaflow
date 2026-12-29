@@ -155,6 +155,11 @@ skills:
 deployment:
   enabled: true
   trigger: after-merge
+  reconciliation:
+    after-ci: true
+    after-merge: true
+    ensure-running: true
+    ensure-current: true
   approval: required
   environment: staging
   checks: [readiness, homepage]
@@ -186,6 +191,21 @@ and implementation of each named check. An enabled deployment requires a
 project deploy skill, the generic deployment skill and agent, a target, a
 nonempty list of checks and explicit human approval. A disabled deployment
 blocks both deploy and rollback plans. `manual` waits for a request.
+The optional `deployment.reconciliation` block selects at least one event
+and one read-only check for an enabled deployment. Omitted flags default to
+false. Omit the block to keep existing behavior. Upgrade the CLI and catalog
+before adding the block. Older versions reject unknown fields.
+
+At the end of each delivery build (including failure or cancellation) with
+`after-ci`, or after integration with `after-merge`, the coordinator follows
+the trusted project runbook. Provide probes for readiness (`ensure-running`)
+and running artifact identity against the integrated default branch
+(`ensure-current`). Inspect the policy with `iaflow capabilities` or
+`iaflow plan deploy --json`. IAFlow does not install a listener or execute
+probes itself. An external CI workflow must involve the coordinator to run
+these checks. Report downtime, drift or missing evidence separately.
+Even with a manual trigger, checks can run without authorizing any changes.
+
 `after-merge` asks the coordinator to prepare a plan after integration.
 Neither trigger is a background hook. Recovery requires separate approval.
 

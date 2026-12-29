@@ -16,6 +16,13 @@ import (
 
 const projectPath = ".iaflow/project.yaml"
 
+type reconciliationConfig struct {
+	AfterCI       bool `yaml:"after-ci" json:"after-ci"`
+	AfterMerge    bool `yaml:"after-merge" json:"after-merge"`
+	EnsureRunning bool `yaml:"ensure-running" json:"ensure-running"`
+	EnsureCurrent bool `yaml:"ensure-current" json:"ensure-current"`
+}
+
 type projectConfig struct {
 	Dashboard *dashboardConfig `yaml:"dashboard,omitempty"`
 	Project   struct {
@@ -27,12 +34,13 @@ type projectConfig struct {
 	Skills      map[string]string `yaml:"skills"`
 	Validation  *validationConfig `yaml:"validation,omitempty"`
 	Deployment  struct {
-		Enabled     bool     `yaml:"enabled"`
-		Trigger     string   `yaml:"trigger"`
-		Approval    string   `yaml:"approval"`
-		Environment string   `yaml:"environment"`
-		Checks      []string `yaml:"checks"`
-		Requires    []string `yaml:"requires"`
+		Reconciliation *reconciliationConfig `yaml:"reconciliation,omitempty"`
+		Enabled        bool                  `yaml:"enabled"`
+		Trigger        string                `yaml:"trigger"`
+		Approval       string                `yaml:"approval"`
+		Environment    string                `yaml:"environment"`
+		Checks         []string              `yaml:"checks"`
+		Requires       []string              `yaml:"requires"`
 	} `yaml:"deployment"`
 }
 
@@ -182,6 +190,11 @@ func (c *projectConfig) validate(root *os.Root) error {
 	if d.Trigger != "" && d.Trigger != "after-merge" && d.Trigger != "manual" {
 		return errors.New("unsupported deployment trigger")
 	}
+	if r := d.Reconciliation; r != nil {
+		if !d.Enabled || !(r.AfterCI || r.AfterMerge) || !(r.EnsureRunning || r.EnsureCurrent) {
+			return errors.New("deployment reconciliation requires enabled deployment, at least one event and at least one check")
+		}
+	}
 	if !d.Enabled {
 		return nil
 	}
@@ -250,6 +263,9 @@ func (c *projectConfig) writePlan(out io.Writer, key string, machine bool) error
 			"capability": key, "skill": c.Skills[key], "conventions": c.Conventions, "environment": d.Environment,
 			"trigger": d.Trigger, "approval": d.Approval, "checks": d.Checks, "requires": d.Requires,
 		}
+		if key == "deploy" && d.Reconciliation != nil {
+			plan["reconciliation"] = d.Reconciliation
+		}
 		if showValidation {
 			plan["validation"] = c.Validation
 		}
@@ -265,6 +281,10 @@ func (c *projectConfig) writePlan(out io.Writer, key string, machine bool) error
 				fmt.Fprintf(out, "UI viewports (CSS px), %s: %v\n", group.name, group.widths)
 			}
 		}
+	}
+	if r := d.Reconciliation; r != nil && (key == "" || key == "deploy") {
+		fmt.Fprintf(out, "Read-only reconciliation: after-ci=%t after-merge=%t ensure-running=%t ensure-current=%t\n",
+			r.AfterCI, r.AfterMerge, r.EnsureRunning, r.EnsureCurrent)
 	}
 	if key == "" {
 		for _, key := range names(c.Skills) {
