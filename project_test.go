@@ -183,3 +183,58 @@ func TestViewportPlans(t *testing.T) {
 		t.Fatalf("unexpected partial policy: %s", out)
 	}
 }
+
+func TestReconciliationPlan(t *testing.T) {
+	r := configuredProject(t)
+	for _, policy := range []string{"", "  reconciliation: {after-ci: true, ensure-running: true}\n", "  reconciliation: {after-merge: true, ensure-current: true}\n"} {
+		putComponent(t, r, projectPath, strings.Replace(exampleProject, "trigger: after-merge", "trigger: manual", 1)+policy)
+		c, err := projectSettings(r, false)
+		must(t, err)
+		for _, key := range []string{"", "deploy", "verify", "rollback"} {
+			var out strings.Builder
+			must(t, c.writePlan(&out, key, false))
+			if strings.Contains(out.String(), "Read-only reconciliation") != (policy != "" && (key == "" || key == "deploy")) {
+				t.Fatal(out.String())
+			}
+			if key == "" {
+				continue
+			}
+			out.Reset()
+			must(t, c.writePlan(&out, key, true))
+			var plan map[string]any
+			must(t, json.Unmarshal([]byte(out.String()), &plan))
+			if plan["approval"] != "required" || plan["trigger"] != "manual" {
+				t.Fatal(plan)
+			}
+			if key != "deploy" || policy == "" {
+				if _, ok := plan["reconciliation"]; ok {
+					t.Fatal(plan)
+				}
+				continue
+			}
+			want := map[string]any{}
+			for _, flag := range []string{"after-ci", "after-merge", "ensure-running", "ensure-current"} {
+				want[flag] = strings.Contains(policy, flag)
+			}
+			if !reflect.DeepEqual(plan["reconciliation"], want) {
+				t.Fatal(plan)
+			}
+		}
+	}
+}
+
+func TestInvalidReconciliation(t *testing.T) {
+	r := configuredProject(t)
+	for _, config := range []string{
+		exampleProject + "  reconciliation: {}\n",
+		exampleProject + "  reconciliation: {after-ci: true}\n",
+		exampleProject + "  reconciliation: {ensure-current: true}\n",
+		exampleProject + "  reconciliation: {after-ci: true, ensure-running: true, restart: true}\n",
+		strings.Replace(exampleProject, "enabled: true", "enabled: false", 1) + "  reconciliation: {after-ci: true, ensure-running: true}\n",
+	} {
+		putComponent(t, r, projectPath, config)
+		if _, err := projectSettings(r, false); err == nil {
+			t.Fatal(config)
+		}
+	}
+}
