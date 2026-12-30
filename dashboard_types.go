@@ -3,6 +3,11 @@ package main
 import "time"
 
 type dashEvent struct {
+	PullRequest    string    `json:"pullRequest,omitempty"`
+	TargetBranch   string    `json:"targetBranch,omitempty"`
+	MergeCommit    string    `json:"mergeCommit,omitempty"`
+	Release        string    `json:"release,omitempty"`
+	Environment    string    `json:"environment,omitempty"`
 	Version        int       `json:"version"`
 	EventID        string    `json:"eventId"`
 	RunID          string    `json:"runId"`
@@ -35,19 +40,22 @@ type dashEvent struct {
 	Planned        int       `json:"planned,omitempty"`
 }
 type dashStory struct {
-	RunID, Story, Cycle, Revision                           string
-	Branch, Worktree, Base                                  string
-	Phase, Actor, Session                                   string
-	Verdict, VerdictCycle, VerdictRevision, VerdictEvidence string
-	CI, Integration, Deployment                             string
-	NextCycle, Message, Evidence                            string
-	Started, Updated                                        time.Time
-	Completed, Planned                                      int
-	DependsOn                                               []string
-	Decision                                                *dashEvent
-	History                                                 []dashEvent
+	PullRequest, TargetBranch, MergeCommit, Release, Environment string
+	GitHubPulls                                                  []int
+	RunID, Story, Cycle, Revision                                string
+	Branch, Worktree, Base                                       string
+	Phase, Actor, Session                                        string
+	Verdict, VerdictCycle, VerdictRevision, VerdictEvidence      string
+	CI, Integration, Deployment                                  string
+	NextCycle, Message, Evidence                                 string
+	Started, Updated                                             time.Time
+	Completed, Planned                                           int
+	DependsOn                                                    []string
+	Decision                                                     *dashEvent
+	History                                                      []dashEvent
 }
 type dashSnapshot struct {
+	Delivery                           *deliveryOverview
 	Notifications                      bool
 	Disabled                           bool
 	Stories                            []dashStory

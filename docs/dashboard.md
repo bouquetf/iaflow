@@ -1,4 +1,4 @@
-﻿# Local workflow dashboard
+# Local workflow dashboard
 
 - NFR: NFR-DASH-001 NFR-DASH-002 NFR-DASH-003
 
@@ -45,7 +45,19 @@ Send one JSON object per command (up to 64 KiB). All events require version 1, e
 | decision.recorded | Same decisionId, causationId equal to request eventId, selected option and optional nextCycle |
 | launch.failed | Keep pending nextCycle and record message until cycle.started confirms launch |
 | session.stopped / session.failed / session.resumed / session.completed | Explicit lifecycle transitions |
-| delivery.updated | Independent ci, integration and deployment observations |
+| delivery.updated | Independent pullRequest, ci, targetBranch, integration, mergeCommit, release, environment and deployment observations |
 | report.available | Relative evidence reference |
 
 Copying an option is only a convenience. Record the human reply in the conversation before emitting a response. These observations grant no approval. Keep separate publication, integration and deployment gates. Custom adapters can use the same commands without migrating any skills.
+
+## Delivery lifecycle (D08)
+
+Run `iaflow dashboard sync github` in a public GitHub repository with an HTTPS or SSH origin. This explicit command makes anonymous read-only API requests and stores the last successful snapshot in delivery.json next to the dashboard. No token, push, merge, release or deployment is required. A failed request returns an error and leaves the previous snapshot available. Check the GitHub timestamp before relying on it. The local heartbeat does not refresh GitHub.
+
+The panel covers up to 20 recently updated PRs, 20 releases and 100 tags. A PR can be merged into a topic branch. Integration is verified only when local Git history proves the merge commit is an ancestor of the observed default branch tip. A release label on a PR identifies the earliest stable publication in the sample with verified ancestry after the merge. Missing history, a shallow clone or a missing tag may leave either result unconfirmed. Tags alone never imply publication. PR links on stories require a matching source branch and head SHA (full or locally unambiguous prefix of at least seven characters).
+
+For offline, private or other providers, append delivery.updated events even after session.completed. Include the same run, story, cycle and revision. Use a stable PR reference and send related observations together when changing a PR, target, merge, release or environment. Changed targets clear dependent observations to avoid reporting stale success.
+
+```json
+{"version":1,"eventId":"e2","runId":"demo","story":"A","cycle":"001","revision":"abc1234","type":"delivery.updated","pullRequest":"#42","targetBranch":"main","ci":"passed","integration":"merged","mergeCommit":"def5678","release":"v1.2.0 published","environment":"staging","deployment":"pending"}
+```

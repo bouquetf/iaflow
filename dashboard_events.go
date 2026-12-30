@@ -69,6 +69,7 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 		s.DependsOn = e.DependsOn
 		s.Planned, s.Completed = e.Planned, e.Completed
 		s.Evidence = ""
+		s.PullRequest, s.TargetBranch, s.MergeCommit, s.Release, s.Environment = "", "", "", "", ""
 		s.CI, s.Integration, s.Deployment = "unknown", "unknown", "unknown"
 		return nil
 	}
@@ -78,9 +79,29 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 
 	switch e.Type {
 	case "delivery.updated":
-		if e.CI == "" && e.Integration == "" && e.Deployment == "" {
+		if e.CI == "" && e.Integration == "" && e.Deployment == "" && e.PullRequest == "" && e.TargetBranch == "" && e.MergeCommit == "" && e.Release == "" && e.Environment == "" {
 			return errors.New("missing delivery status")
 		}
+		// A new delivery target must not inherit evidence from a different one.
+		changed := func(next, old string) bool { return next != "" && next != old }
+		if changed(e.PullRequest, s.PullRequest) {
+			s.CI = "unknown"
+			s.TargetBranch = ""
+		}
+		if changed(e.PullRequest, s.PullRequest) || changed(e.TargetBranch, s.TargetBranch) || changed(e.MergeCommit, s.MergeCommit) {
+			s.Integration = "unknown"
+			s.MergeCommit = ""
+			s.Release = ""
+			s.Deployment = "unknown"
+		}
+		if changed(e.Release, s.Release) || changed(e.Environment, s.Environment) {
+			s.Deployment = "unknown"
+		}
+		s.PullRequest = cmp.Or(e.PullRequest, s.PullRequest)
+		s.TargetBranch = cmp.Or(e.TargetBranch, s.TargetBranch)
+		s.MergeCommit = cmp.Or(e.MergeCommit, s.MergeCommit)
+		s.Release = cmp.Or(e.Release, s.Release)
+		s.Environment = cmp.Or(e.Environment, s.Environment)
 		s.CI, s.Integration, s.Deployment = cmp.Or(e.CI, s.CI), cmp.Or(e.Integration, s.Integration), cmp.Or(e.Deployment, s.Deployment)
 	case "report.available":
 		if strings.TrimSpace(e.Evidence) == "" {
@@ -110,6 +131,7 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 			s.Session = "running"
 		}
 		s.Evidence = ""
+		s.PullRequest, s.TargetBranch, s.MergeCommit, s.Release, s.Environment = "", "", "", "", ""
 		s.CI, s.Integration, s.Deployment = "unknown", "unknown", "unknown"
 	case "launch.failed":
 		if s.NextCycle == "" || (e.NextCycle != "" && e.NextCycle != s.NextCycle) {

@@ -11,8 +11,8 @@ Start with version 1, unique eventId, stable runId, story, cycle, revision
 and type cycle.started. Include branch, base, worktree label and dependsOn
 when known. Relay the printed local path. Reuse those identifiers with fresh
 event IDs for phase.changed (phase), task.updated (completed and planned),
-validation.recorded (verdict and evidence), delivery.updated (ci, integration,
-deployment) and session.completed, session.stopped or session.failed.
+validation.recorded (verdict and evidence), delivery.updated (pullRequest, ci, targetBranch,
+integration, mergeCommit, release, environment, deployment) and session.completed, session.stopped or session.failed.
 For decision.requested include decisionId, question and options. Record only
 the actual conversational reply as decision.recorded with matching decisionId,
 causationId equal to the request eventId, option and optional nextCycle.

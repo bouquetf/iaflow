@@ -76,7 +76,19 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 		if cmd == "status --json" {
 			return json.NewEncoder(os.Stdout).Encode(s)
 		}
+		if v := s.Delivery; v != nil {
+			fmt.Printf("%s · %s @ %s · GitHub %s\n", v.Repository, v.DefaultBranch, v.Head, v.Synced)
+			for _, p := range v.Pulls {
+				fmt.Printf("PR #%d %s -> %s (%s), integration %s, release %s\n", p.Number, p.Branch, p.Target, p.State, p.Integration, p.Release)
+			}
+			for _, r := range v.Releases {
+				fmt.Printf("Release %s · preview %t · %s\n", r.Tag, r.Preview, r.Published)
+			}
+		}
 		for _, x := range s.Stories {
+			if x.PullRequest != "" || x.Release != "" || x.TargetBranch != "" || x.MergeCommit != "" || x.Environment != "" {
+				fmt.Println(x.Story, x.PullRequest, x.TargetBranch, x.MergeCommit, x.Release, x.Environment)
+			}
 			fmt.Printf("%s/%s cycle %s: %s (%s), verdict %s, CI %s, integration %s, deployment %s\n", x.RunID, x.Story, x.Cycle, x.Phase, x.Session, x.Verdict, x.CI, x.Integration, x.Deployment)
 		}
 		for _, x := range s.Stories {
@@ -87,6 +99,8 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 		for _, line := range append(s.Warnings, s.Alerts...) {
 			fmt.Println(line)
 		}
+	case "sync github":
+		return d.syncGitHub(root)
 	case "watch":
 		return d.watch()
 	case "stop":
@@ -112,7 +126,7 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 	case "", "rebuild":
 		return dashLocked(d.dir, func() error { return d.publish(time.Now().UTC()) })
 	default:
-		return errors.New("usage: iaflow dashboard [status [--json]|record|watch|stop|rebuild]")
+		return errors.New("usage: iaflow dashboard [status [--json]|record|sync github|watch|stop|rebuild]")
 	}
 	return nil
 }
@@ -131,8 +145,19 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 		return dashSnapshot{}, err
 	}
 	s := dashSnapshot{Notifications: d.Notifications == nil || *d.Notifications, Stories: stories, Warnings: warnings, Generated: now, Heartbeat: mon.At, Language: d.language, RefreshSeconds: d.Refresh, HealthCheckSeconds: d.Health}
+	s.Delivery, err = d.deliveryCache()
+	if err != nil {
+		s.Warnings = append(s.Warnings, "Delivery snapshot unavailable. Run dashboard sync github.")
+	}
 	for i := range s.Stories {
 		x := &s.Stories[i]
+		if s.Delivery != nil {
+			for _, p := range s.Delivery.Pulls {
+				if p.matches(x.Branch, x.Revision) {
+					x.GitHubPulls = append(x.GitHubPulls, p.Number)
+				}
+			}
+		}
 		if x.Session == "running" && now.Sub(x.Updated) >= time.Duration(d.Idle)*time.Minute {
 			x.Session = "idle"
 		}
