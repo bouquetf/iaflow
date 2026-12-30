@@ -2,6 +2,10 @@
 
 IAFlow is a Go CLI that installs a Codex workflow in a repository, tracks local changes and helps you contribute improvements to the shared catalog. The binary includes four skills for planning, implementation, review and deployment, three agent profiles and an `AGENTS.md` file.
 
+## Follow parallel stories
+
+Use the [local dashboard](docs/dashboard.md) to track decisions, cycles, reviews and delivery across linked worktrees.
+
 ## Trace required outcomes
 
 Define each mandatory non-functional outcome in a specification under a unique

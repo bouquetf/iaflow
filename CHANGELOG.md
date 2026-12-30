@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0
+
+- Track parallel stories, decisions, validation history and delivery stages in
+  a local, read-only dashboard shared across linked Git worktrees.
+- Use `iaflow dashboard sync github` to inspect recent public pull requests,
+  default branch integration, tags and releases. Ancestry checks use local
+  Git history. The dashboard otherwise works offline.
+- Run `iaflow update` to refresh coordinator guidance. Existing project
+  manifests remain valid. Automatic monitoring and opening are opt-in.
+
 ## 0.5.2
 
 - Clarify how to plan manual security checks, resume interrupted checks and
