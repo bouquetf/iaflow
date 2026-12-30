@@ -264,3 +264,9 @@ deployment, review and apply the following selection before updating.
 iaflow migrate --dry-run .agents/skills/iaflow-deploy/SKILL.md .codex/agents/iaflow_deployer.toml
 iaflow migrate --apply .agents/skills/iaflow-deploy/SKILL.md .codex/agents/iaflow_deployer.toml
 ```
+
+### Follow pending integrations
+
+Run `iaflow dashboard sync github` after refreshing local Git references, after a build, and after each integration. The dashboard checks the 20 most recently updated pull requests. For open requests targeting the default branch, it compares both tips locally. An unavailable history calls for a refresh. A branch with unique commits on both sides needs linear replay and revalidation. A head already in the target needs a PR status check. Otherwise verify qualification and approval for that head and target.
+
+Keep closure requests visible independently of implementation requests. Recheck blocked requests when their dependencies finish. Serialize integrations per target and discard stale evidence and approvals when either tip changes. Synchronization only reads Git and GitHub. It never grants approval or merges a request.
