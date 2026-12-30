@@ -1,5 +1,16 @@
 # Contributing to IAFlow
 
+## Linear history
+
+Keep the history of `main` linear. Rebase topic branches onto the latest
+`origin/main` before integration. Prefer **Rebase and merge** for pull
+requests and use fast-forward only for local integration. Do not create
+merge commits. Re-run checks on the rebased candidate.
+
+Only rewrite published branches with explicit approval. Use an explicit
+`--force-with-lease=<ref>:<expected-oid>` and stop if the remote tip
+changes. Published release tags must stay on their original commits.
+
 ## Language policy
 
 Use English for everything published to GitHub, including code, comments, tests, documentation, examples, agent instructions, commit messages, pull requests, issues and release notes. Check the staged changes and publication text before pushing or posting.
