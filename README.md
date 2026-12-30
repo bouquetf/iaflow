@@ -285,3 +285,9 @@ Start with `iaflow preflight --json` in each worktree. Follow the [migration and
 dependency checks](docs/preflight.md) before applying changes. A local
 archive alone cannot prove integration. See the [dashboard guide](docs/dashboard.md)
 for distinct local, published and tested revisions.
+
+## Bounded delivery
+
+Use [iaflow mandate](docs/mandate.md) to plan risk-based checks, compare
+the live working tree with an agreed scope and identify when to pause.
+The result is advisory. It never grants permissions or runs a delivery.

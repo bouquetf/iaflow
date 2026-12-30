@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 )
 
-const version = "0.8.1"
+const version = "0.9.0"
 const lockPath = ".iaflow/workflow.lock"
 
 //go:embed all:catalog
@@ -121,6 +121,7 @@ Run at the project root
   init [--dry-run] [--skip-agents-md]   Install the bundled workflow
   check-nfr STORY TASK... --spec SPEC...  Check required coverage in Markdown
   dashboard [status [--json]|record|report|sync github|watch|stop|rebuild]  Local workflow dashboard
+  mandate [--base SHA]  Evaluate a JSON request on stdin without executing it
   preflight [--json] [--dry-run|--apply] [--base REF] [--commit SHA] [--proof PATH]
   configure [--dry-run]     Create a project configuration with deployment disabled
   capabilities              Validate and list project skill bindings
@@ -146,6 +147,8 @@ func run(root *os.Root, args []string, next snapshot) error {
 	switch cmd {
 	case "dashboard":
 		return dashboardCommand(root, args[1:], os.Stdin)
+	case "mandate":
+		return mandateCommand(args[1:], os.Stdin, os.Stdout)
 	case "preflight":
 		return preflight(root, args[1:], next, os.Stdout)
 	case "configure", "capabilities", "plan":

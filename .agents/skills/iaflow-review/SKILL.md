@@ -141,3 +141,9 @@ replay protection, revocation, tamper detection and recovery. Obtain explicit
 scope and access before any real-data observation. Compare read-only results
 with independent decisions, resolve discrepancies and ask for human approval
 before enabling issuance. Keep the existing path available for rollback.
+
+Use iaflow dashboard report --run RUN --story STORY for a scoped draft.
+Compare local, published, tested and target revisions. Recheck the independent
+review separately from validation. Finalize only with current evidence.
+Report missing authority as an external wait with a named resumption signal.
+Never derive a receipt from a mandate plan, report or service readiness.

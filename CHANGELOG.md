@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.0
+
+- Plan a bounded outcome with explicit scope, budget and permitted publication steps.
+- Recheck actual changes and add risk-based controls without dropping project gates.
+- Stop at missing prerequisites, increased risk and independent human decisions.
+  The command does not execute operations or issue attestations.
+
 ## 0.8.1
 
 - Check managed worktrees, versions and integration evidence before starting.
