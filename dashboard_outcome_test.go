@@ -331,3 +331,21 @@ func TestLegacyReviewAfterTargetChange(t *testing.T) {
 		})
 	}
 }
+
+func TestStalledWorkflow(t *testing.T) {
+	wait := dashStory{RunID: "r", Story: "064", Session: "completed", Wait: &dashEvent{Phase: "wait.external"}}
+	dep := dashStory{RunID: "r", Story: "059", Session: "running", Wait: &dashEvent{Phase: "wait.dependency"}}
+	for _, language := range []string{"fr", "en"} {
+		alert := stalledWorkflow([]dashStory{wait, dep}, language)
+		if !strings.Contains(alert, "r/064, r/059") {
+			t.Fatal(alert)
+		}
+	}
+	for _, stories := range [][]dashStory{
+		nil, {{Session: "completed"}}, {wait, {Session: "running"}}, {dep, {Decision: &dashEvent{}}},
+	} {
+		if alert := stalledWorkflow(stories, "en"); alert != "" {
+			t.Fatal(alert)
+		}
+	}
+}

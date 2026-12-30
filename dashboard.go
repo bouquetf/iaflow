@@ -192,7 +192,30 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 			}
 		}
 	}
+	if warning := stalledWorkflow(s.Stories, d.language); warning != "" {
+		s.Warnings = append(s.Warnings, warning)
+	}
 	return s, nil
+}
+
+// A wait can outlive a session. Surface it without inventing a human decision.
+func stalledWorkflow(stories []dashStory, language string) string {
+	var waiting []string
+	for _, story := range stories {
+		if story.Decision != nil || (story.Session == "running" && story.Wait == nil) {
+			return ""
+		}
+		if story.Wait != nil {
+			waiting = append(waiting, story.RunID+"/"+story.Story)
+		}
+	}
+	if len(waiting) == 0 {
+		return ""
+	}
+	if language == "fr" {
+		return "Aucune activité ni décision en cours. Vérifier les PR, la CI, le responsable et la condition de reprise des attentes suivantes — " + strings.Join(waiting, ", ")
+	}
+	return "No running stories or pending decisions. Check PRs, CI, ownership and resume conditions for these waits — " + strings.Join(waiting, ", ")
 }
 
 func (d dashboard) publish(now time.Time) error {
