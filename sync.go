@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"path"
@@ -38,6 +39,10 @@ type change struct {
 }
 
 func syncFiles(root *os.Root, base, next snapshot, dry bool) error {
+	return syncFilesTo(os.Stdout, root, base, next, dry, nil)
+}
+
+func syncFilesTo(out io.Writer, root *os.Root, base, next snapshot, dry bool, cfg *projectConfig) error {
 	if err := next.validate(); err != nil {
 		return err
 	}
@@ -56,7 +61,7 @@ func syncFiles(root *os.Root, base, next snapshot, dry bool) error {
 		}
 		if equal(result, local) {
 			if !equal(local, incoming) {
-				fmt.Println("preserve", name)
+				fmt.Fprintln(out, "preserve", name)
 			}
 			continue
 		}
@@ -68,17 +73,47 @@ func syncFiles(root *os.Root, base, next snapshot, dry bool) error {
 		} else if !equal(local, old) {
 			action = "merge"
 		}
-		fmt.Println(action, name)
+		fmt.Fprintln(out, action, name)
 		plan = append(plan, change{name, local, result})
 	}
 	if len(conflicts) > 0 {
 		return fmt.Errorf("nothing applied, resolve conflicts first: %w", errors.Join(conflicts...))
 	}
-	return commitPlan(root, base, next, plan, dry)
+	if cfg != nil {
+		for _, c := range plan {
+			for _, name := range cfg.Skills {
+				if skillEntry(name) == c.name {
+					if c.after == nil {
+						return fmt.Errorf("cannot remove bound skill %s", name)
+					}
+					if err := validateSkillBody(name, *c.after); err != nil {
+						return err
+					}
+				}
+			}
+			if c.after == nil {
+				for _, p := range cfg.Conventions {
+					if p == c.name {
+						return fmt.Errorf("cannot remove convention %s", p)
+					}
+				}
+				for _, p := range cfg.Deployment.Requires {
+					if p == c.name {
+						return fmt.Errorf("cannot remove deployment requirement %s", p)
+					}
+				}
+			}
+		}
+	}
+	return commitPlanTo(out, root, base, next, plan, dry)
 }
 
 // Apply file changes and the lock together, rolling back earlier writes on failure.
 func commitPlan(root *os.Root, base, next snapshot, plan []change, dry bool) error {
+	return commitPlanTo(os.Stdout, root, base, next, plan, dry)
+}
+
+func commitPlanTo(out io.Writer, root *os.Root, base, next snapshot, plan []change, dry bool) error {
 	if err := next.validate(); err != nil {
 		return err
 	}
@@ -103,7 +138,7 @@ func commitPlan(root *os.Root, base, next snapshot, plan []change, dry bool) err
 	if !equal(previous, &value) {
 		plan = append(plan, change{lockPath, previous, &value})
 	}
-	fmt.Printf("%d file changes including lock, target %s\n", len(plan), next.Version)
+	fmt.Fprintf(out, "%d file changes including lock, target %s\n", len(plan), next.Version)
 	if dry {
 		return nil
 	}

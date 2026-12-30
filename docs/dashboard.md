@@ -89,12 +89,64 @@ has not moved. Never attribute a delayed build to a different revision.
 Use delivery.updated with targetBranch and base to signal a change of target SHA. The
 GitHub panel shows the remote head from the last explicit sync separately.
 
+The story card and `dashboard status` distinguish the candidate (`revision`),
+local commit (`localSha`), published head (`remoteSha`) and last tested
+commit (`LastCI.revision`). To observe either head, send a v1
+`delivery.updated` with the **existing** revision, even after
+`session.completed`. For example, after a local change on a completed run:
+
+```json
+{"version":1,"runId":"demo","story":"A","cycle":"001","eventId":"heads-2","type":"delivery.updated","revision":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","localSha":"cccccccccccccccccccccccccccccccccccccccc","remoteSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+```
+
+Use a full 40-character lowercase Git SHA or `unknown` to withdraw an
+observation. Omission retains a previous observation for that candidate.
+A new cycle or candidate clears both heads. A different PR clears the
+previous PR head. Do not repeat `ci` when only reporting the tips.
+A divergent or explicitly unknown head invalidates active CI. Restoring
+the heads requires fresh CI to show success again. Follow `CIAction` in
+the snapshot or the instructions in the card. These observations do not
+reopen the session or modify Git. Upgrade all readers and writers before
+sending the new fields. Older clients may reject the event or ignore the
+mismatch. Existing v1 journals replay without migration. Absent heads
+remain unknown and do not by themselves invalidate a legacy build.
+
 LastCI preserves the latest terminal event. CIFreshness is current for
 full recorded source and target SHAs until the cycle, candidate, PR,
 target or attempt changes. A change marks it stale and clears active CI
-or replaces it with the new attempt. Incomplete SHA evidence is unverified.
+or replaces it with the new attempt. Incomplete tested SHA evidence is unverified.
+In both cases active terminal CI shows as unknown while the last attempt
+remains visible with its tested base, time and evidence.
 This compares recorded observations only. Check both live tips before any
 decision. VerdictAt dates the last validation, including a previous NO GO.
+
+## Generate a local Markdown report
+
+```sh
+iaflow dashboard report --run demo --story A
+```
+
+The command reads the existing journal and writes Markdown to stdout.
+Both filters are optional and match exact identifiers. Omit both to include
+every run and story. A malformed filter or no match fails without a report.
+Use both filters and inspect evidence references and messages before sharing.
+There is no automatic redaction, network access or publication.
+
+Each story summary includes the current session, progress and pending work.
+Task receipts reflect individual `task.updated` observations, including
+absolute counts, actor, message and evidence if supplied. Include a task
+identifier in the message when individual work must be identifiable.
+These entries do not certify task completion or independent review.
+The validation summary retains each recorded verdict with its cycle and
+revision. The pull request draft includes only task messages and validation
+from the current cycle and candidate, plus delivery observations and the
+last CI attempt with freshness. Both the summary and the draft distinguish
+review status, verdict, evidence, pending questions and the next cycle.
+A reply dismisses the prompt without overriding a recorded review block.
+New review finalizations require a build with verified source and target
+SHAs. Historical reports remain readable and missing receipts can still
+be reported with a NO GO verdict. Missing evidence stays explicit. A draft
+does not authorize publication, merge or deployment.
 
 ## Delivery lifecycle (D08)
 

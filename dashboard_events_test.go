@@ -96,7 +96,7 @@ func TestReplayDashboardIsolation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s) != 3 || s[0].Verdict != "NO GO" || s[1].Verdict != "unknown" || s[2].CI != "passed" || s[2].Integration != "merged" || s[2].Deployment != "failed" || s[2].Verdict != "unknown" || s[1].Deployment != "unknown" {
+	if len(s) != 3 || s[0].Verdict != "NO GO" || s[1].Verdict != "unknown" || s[2].CI != "unknown" || s[2].LastCI == nil || s[2].LastCI.CI != "passed" || s[2].Integration != "merged" || s[2].Deployment != "failed" || s[2].Verdict != "unknown" || s[1].Deployment != "unknown" {
 		t.Fatalf("mixed states: %+v", s)
 	}
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.1
+
+- Check managed worktrees, versions and integration evidence before starting.
+  Preview by default. Apply only an authorized reconciliation.
+- Compare local and remote heads with the tested commit and mark stale CI.
+  Upgrade all dashboard readers before recording new head fields.
+- Generate scoped Markdown drafts from dashboard history.
+
 ## 0.8.0
 
 - Pair independent PR reading packs with explicit human review decisions.

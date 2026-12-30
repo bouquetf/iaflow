@@ -3,6 +3,8 @@ package main
 import "time"
 
 type dashEvent struct {
+	LocalSHA       string    `json:"localSha,omitempty"`
+	RemoteSHA      string    `json:"remoteSha,omitempty"`
 	PullRequest    string    `json:"pullRequest,omitempty"`
 	TargetBranch   string    `json:"targetBranch,omitempty"`
 	MergeCommit    string    `json:"mergeCommit,omitempty"`
@@ -41,9 +43,11 @@ type dashEvent struct {
 	Planned        int       `json:"planned,omitempty"`
 }
 type dashStory struct {
+	lastReportedReview                                           *dashReview
 	evidenceTrigger                                              string
 	Wait                                                         *dashEvent `json:",omitempty"`
 	LastCI                                                       *dashEvent `json:",omitempty"`
+	LocalSHA, RemoteSHA, CIAction                                string
 	CIFreshness, TargetSHA                                       string
 	VerdictAt                                                    *time.Time  `json:",omitempty"`
 	Review                                                       *dashReview `json:",omitempty"`

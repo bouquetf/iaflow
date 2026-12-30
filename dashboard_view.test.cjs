@@ -17,6 +17,7 @@ function story(name, run = 'run') {
   return {
     Story: name, RunID: run, Cycle: '001', Revision: candidate, Started: time, Updated: time,
     Session: 'waiting', Decision: request, History: [request], CI: 'unknown',
+    LocalSHA: candidate, RemoteSHA: 'c'.repeat(40), CIAction: 'reconcile-heads',
     LastCI: { revision: tested, ci: 'SUCCESS', timestamp: time }, CIFreshness: 'stale'
   };
 }
@@ -59,7 +60,7 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
         assert.equal(await page.evaluate(() => window.alerts.length), groups);
         assert.equal(await page.locator('img').count(), 0);
         const first = await page.locator('#stories article').first().innerText();
-        for (const label of ['Stale', candidate, tested]) assert.ok(first.includes(label));
+        for (const label of ['Stale', candidate, tested, 'Local SHA', 'Published head', 'c'.repeat(40), 'Tested SHA', 'Tested base', 'Reconcile local']) assert.ok(first.includes(label));
         assert.ok(await page.locator('#attention').innerText().then(x => x.includes('Missing evidence')));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
         await page.locator('#notify').focus();
@@ -101,6 +102,13 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
       later.History.unshift({ type: 'report.available', eventId: 'report' });
       await update([later, story('H')]);
       assert.equal(await page.evaluate(() => window.alerts.length), 5);
+      initial.Language = 'fr';
+      initial.Stories = [a, { ...b, CIAction: 'verify-heads' }, { ...c, CIAction: 'verify-base-and-revision' }];
+      await page.reload();
+      const french = await page.locator('#stories').innerText();
+      for (const label of ['Tête publiée', 'SHA testé', 'Base testée', 'Réconcilier les révisions', 'Vérifier les deux têtes', 'Vérifier la révision testée']) {
+        assert.ok(french.includes(label), label);
+      }
       assert.deepEqual(errors, []);
       await page.close();
     }

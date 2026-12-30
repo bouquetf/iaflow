@@ -19,12 +19,35 @@ func terminalCI(ci string) bool {
 	return false
 }
 
+func (s *dashStory) headMismatch() bool {
+	return (s.LocalSHA != "" && s.LocalSHA != s.Revision) ||
+		(s.RemoteSHA != "" && s.RemoteSHA != s.Revision)
+}
+
+// A missing observation in a v1 journal is distinct from an explicit loss
+// of visibility. Neither is evidence of a published or local commit.
+func (s *dashStory) projectCI() {
+	switch {
+	case s.LocalSHA == "unknown" || s.RemoteSHA == "unknown":
+		s.CIAction = "verify-heads"
+	case s.headMismatch():
+		s.CIAction = "reconcile-heads"
+	case s.CIFreshness == "unverified":
+		s.CIAction = "verify-base-and-revision"
+	case s.CIFreshness == "stale" && s.CI == "unknown":
+		s.CIAction = "rerun-ci"
+	}
+	if s.CIFreshness != "current" && terminalCI(s.CI) {
+		s.CI = "unknown"
+	}
+}
+
 // Retain the last terminal result for comparison, never as current evidence
 // after a candidate, target, cycle or attempt change.
 func (s *dashStory) trackOutcome(e dashEvent) {
 	switch e.Type {
 	case "cycle.started", "revision.changed":
-		s.TargetSHA = ""
+		s.TargetSHA, s.LocalSHA, s.RemoteSHA = "", "", ""
 		if s.LastCI != nil {
 			s.CIFreshness = "stale"
 		}
@@ -34,6 +57,9 @@ func (s *dashStory) trackOutcome(e dashEvent) {
 			s.CIFreshness = "unverified"
 			if commitID.MatchString(e.Revision) && commitID.MatchString(e.Base) {
 				s.CIFreshness = "current"
+			}
+			if s.headMismatch() {
+				s.CIFreshness, s.CI = "stale", "unknown"
 			}
 		} else if s.LastCI != nil && (s.CI == "unknown" || e.CI != "") {
 			s.CIFreshness = "stale"
@@ -60,7 +86,7 @@ func (s *dashStory) trackReview(e dashEvent) {
 	case "cycle.started", "revision.changed":
 		s.Review = nil
 	case "delivery.updated":
-		if s.PullRequest == "" || s.MergeCommit != "" || (s.Integration != "unknown" && s.Integration != "pending") {
+		if s.headMismatch() || s.PullRequest == "" || s.MergeCommit != "" || (s.Integration != "unknown" && s.Integration != "pending") {
 			s.Review = nil
 			return
 		}

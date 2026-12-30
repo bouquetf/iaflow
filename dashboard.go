@@ -67,6 +67,9 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 	if err != nil {
 		return err
 	}
+	if len(args) > 0 && args[0] == "report" {
+		return d.report(args[1:], os.Stdout)
+	}
 	switch cmd {
 	case "status", "status --json":
 		s, err := d.snapshot(time.Now().UTC())
@@ -92,9 +95,12 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 			fmt.Printf("%s/%s cycle %s: %s (%s), verdict %s, CI %s, integration %s, deployment %s\n", x.RunID, x.Story, x.Cycle, x.Phase, x.Session, x.Verdict, x.CI, x.Integration, x.Deployment)
 		}
 		for _, x := range s.Stories {
-			fmt.Println(x.RunID, x.Story, "candidate", x.Revision, "target", x.TargetSHA)
+			fmt.Println(x.RunID, x.Story, "candidate", x.Revision, "local", observed(x.LocalSHA), "published", observed(x.RemoteSHA), "target", observed(x.TargetSHA))
 			if x.LastCI != nil {
 				fmt.Println("last CI", x.LastCI.CI, x.LastCI.Revision, x.LastCI.Base, x.CIFreshness)
+			}
+			if x.CIAction != "" {
+				fmt.Println("CI action", x.CIAction)
 			}
 			if x.Wait != nil {
 				fmt.Println(x.Wait.Phase, x.Wait.Actor, x.Wait.Message, x.Wait.Evidence)
@@ -136,7 +142,7 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 	case "", "rebuild":
 		return dashLocked(d.dir, func() error { return d.publish(time.Now().UTC()) })
 	default:
-		return errors.New("usage: iaflow dashboard [status [--json]|record|sync github|watch|stop|rebuild]")
+		return errors.New("usage: iaflow dashboard [status [--json]|report [--run ID] [--story ID]|record|sync github|watch|stop|rebuild]")
 	}
 	return nil
 }

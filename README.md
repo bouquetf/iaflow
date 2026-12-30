@@ -278,3 +278,10 @@ with an owner and resumption signal. Recheck blocked requests when their
 dependencies finish. Serialize integrations per target and discard stale
 evidence and approvals when either tip changes. Synchronization only reads Git
 and GitHub. It never grants approval or merges a request.
+
+## Check an existing worktree
+
+Start with `iaflow preflight --json` in each worktree. Follow the [migration and
+dependency checks](docs/preflight.md) before applying changes. A local
+archive alone cannot prove integration. See the [dashboard guide](docs/dashboard.md)
+for distinct local, published and tested revisions.

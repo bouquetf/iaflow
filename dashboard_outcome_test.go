@@ -6,6 +6,49 @@ import (
 	"time"
 )
 
+func TestDeliveryHeadsAfterCompletion(t *testing.T) {
+	d := dashboard{dir: t.TempDir()}
+	head, moved := strings.Repeat("a", 40), strings.Repeat("b", 40)
+	record := func(e dashEvent) dashStory {
+		t.Helper()
+		e.Version, e.RunID, e.Story, e.Cycle, e.Revision = 1, "run", "A", "001", head
+		must(t, d.record(e))
+		snap, err := d.snapshot(time.Now())
+		must(t, err)
+		return snap.Stories[0]
+	}
+	record(dashEvent{Type: "cycle.started", EventID: "start"})
+	record(dashEvent{Type: "session.completed", EventID: "end"})
+	build := dashEvent{Type: "delivery.updated", EventID: "build", CI: "SUCCESS", Base: strings.Repeat("c", 40), PullRequest: "42"}
+	if s := record(build); s.CI != "SUCCESS" || s.LocalSHA != "" || s.RemoteSHA != "" {
+		t.Fatal("legacy CI lost or heads inferred")
+	}
+	s := record(dashEvent{Type: "delivery.updated", EventID: "local", LocalSHA: moved, RemoteSHA: head})
+	if s.Session != "completed" || s.CI != "unknown" || s.CIFreshness != "stale" || s.CIAction != "reconcile-heads" || s.Review != nil || s.LastCI.EventID != "build" || s.RemoteSHA != head || s.LocalSHA != moved {
+		t.Fatal(s)
+	}
+	s = record(dashEvent{Type: "delivery.updated", EventID: "back", LocalSHA: head})
+	if s.CI != "unknown" || s.CIAction != "rerun-ci" {
+		t.Fatal("old CI resurrected")
+	}
+	build.EventID, build.RemoteSHA = "remote", moved
+	if s = record(build); s.CI != "unknown" || s.Review != nil || s.LastCI.EventID != "remote" {
+		t.Fatal("simultaneous mismatch ignored")
+	}
+	build.EventID, build.RemoteSHA = "fresh", head
+	if s = record(build); s.CI != "SUCCESS" || s.CIAction != "" || s.CIFreshness != "current" {
+		t.Fatal("fresh CI not shown")
+	}
+	if s = record(dashEvent{Type: "delivery.updated", EventID: "lost", RemoteSHA: "unknown"}); s.CIAction != "verify-heads" || s.CI != "unknown" {
+		t.Fatal("unknown head accepted")
+	}
+	var report strings.Builder
+	must(t, d.report(nil, &report))
+	if !strings.Contains(report.String(), "Active CI \"unknown\"") || !strings.Contains(report.String(), "Last CI \"stale\" / \"SUCCESS\"") {
+		t.Fatal(report.String())
+	}
+}
+
 func TestWaitRemainsVisible(t *testing.T) {
 	for _, phase := range []string{"wait.external", "wait.dependency"} {
 		d := dashboard{dir: t.TempDir(), dashboardConfig: dashboardConfig{Idle: 1}}
@@ -67,7 +110,7 @@ func TestLastBuildIsHistoricalOnly(t *testing.T) {
 		t.Fatal(s)
 	}
 	events[2].Base = ""
-	if read(3).CIFreshness != "unverified" {
+	if s := read(3); s.CIFreshness != "unverified" || s.CI != "unknown" || s.LastCI.CI != "SUCCESS" {
 		t.Fatal("legacy event with unknown target verified")
 	}
 	events[2].Base = strings.Repeat("b", 40)

@@ -6,6 +6,62 @@ import (
 	"time"
 )
 
+func TestFinalizationRequiresVerifiedCI(t *testing.T) {
+	d := dashboard{dir: t.TempDir()}
+	event := func(id, kind string) dashEvent {
+		return dashEvent{Version: 1, EventID: id, RunID: "run", Story: "A", Cycle: "001", Revision: strings.Repeat("a", 40), Type: kind}
+	}
+	must(t, d.record(event("start", "cycle.started")))
+	validation := event("check", "validation.recorded")
+	validation.Verdict = "GO"
+	must(t, d.record(validation))
+	ci := event("build", "delivery.updated")
+	ci.PullRequest, ci.TargetBranch, ci.CI = "42", "main", "SUCCESS"
+	must(t, d.record(ci))
+	report := event("review", "report.available")
+	report.Verdict, report.Phase, report.CausationID, report.Base = "NO GO", attestationPhase, "build", strings.Repeat("b", 40)
+	report.Message, report.Evidence = "Missing independent receipt", "review.md"
+	must(t, d.record(report))
+	q := d.handoff(report)
+	checkDraft := func(pending bool) {
+		t.Helper()
+		var out strings.Builder
+		must(t, d.report(nil, &out))
+		_, draft, ok := strings.Cut(out.String(), "### Pull request draft")
+		if !ok || strings.Contains(draft, q.Question) != pending || strings.Contains(draft, "approved") {
+			t.Fatal(out.String())
+		}
+		for _, want := range []string{"Recorded validation \"GO\"", "NO GO", "review.md", "Missing independent receipt", "Blocked"} {
+			if !strings.Contains(draft, want) {
+				t.Fatalf("missing %s in %s", want, draft)
+			}
+		}
+	}
+	checkDraft(true)
+	reply := event("reply", "decision.recorded")
+	reply.DecisionID, reply.CausationID, reply.Option = q.DecisionID, q.EventID, q.Options[0]
+	must(t, d.record(reply))
+	checkDraft(false)
+	report.EventID, report.Phase, report.Verdict = "final", finalizePhase, "GO"
+	report.Message, report.Evidence = "Receipt checked", "verified.md"
+	if d.record(report) == nil {
+		t.Fatal("new finalization accepted with no tested base")
+	}
+	// A v1 writer could already have stored the same finalization.
+	must(t, dashAppend(d.dir, report, func([]dashEvent) error { return nil }))
+	pending := d.handoff(report)
+	must(t, dashAppend(d.dir, *pending, func([]dashEvent) error { return nil }))
+	reply.EventID, reply.DecisionID, reply.CausationID, reply.Option = "late", pending.DecisionID, pending.EventID, pending.Options[0]
+	if d.record(reply) == nil {
+		t.Fatal("accepted a fresh response to an unverified historical finalization")
+	}
+	snap, err := d.snapshot(time.Now())
+	must(t, err)
+	if s := snap.Stories[0]; s.Decision != nil || s.CI != "unknown" || s.CIFreshness != "unverified" || s.Review == nil || s.Review.ReportID != "final" {
+		t.Fatal(s)
+	}
+}
+
 func TestAttestationHandoff(t *testing.T) {
 	for _, lang := range []string{"en", "fr"} {
 		t.Run(lang, func(t *testing.T) {

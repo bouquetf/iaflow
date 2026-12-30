@@ -103,6 +103,10 @@ func checkSkill(root *os.Root, name string) error {
 	if err != nil {
 		return err
 	}
+	return validateSkillBody(name, body)
+}
+
+func validateSkillBody(name, body string) error {
 	header, instructions, ok := strings.Cut(strings.TrimPrefix(body, "---\n"), "\n---\n")
 	var meta struct {
 		Name string `yaml:"name"`

@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 )
 
-const version = "0.8.0"
+const version = "0.8.1"
 const lockPath = ".iaflow/workflow.lock"
 
 //go:embed all:catalog
@@ -120,7 +120,8 @@ const usage = `iaflow - portable development workflow
 Run at the project root
   init [--dry-run] [--skip-agents-md]   Install the bundled workflow
   check-nfr STORY TASK... --spec SPEC...  Check required coverage in Markdown
-  dashboard [status [--json]|record|sync github|watch|stop|rebuild]  Local workflow dashboard
+  dashboard [status [--json]|record|report|sync github|watch|stop|rebuild]  Local workflow dashboard
+  preflight [--json] [--dry-run|--apply] [--base REF] [--commit SHA] [--proof PATH]
   configure [--dry-run]     Create a project configuration with deployment disabled
   capabilities              Validate and list project skill bindings
   plan CAPABILITY [--json]  Show the selected project procedure without executing it
@@ -145,6 +146,8 @@ func run(root *os.Root, args []string, next snapshot) error {
 	switch cmd {
 	case "dashboard":
 		return dashboardCommand(root, args[1:], os.Stdin)
+	case "preflight":
+		return preflight(root, args[1:], next, os.Stdout)
 	case "configure", "capabilities", "plan":
 		return projectCommand(root, args)
 	case "check-nfr":
@@ -185,21 +188,11 @@ func run(root *os.Root, args []string, next snapshot) error {
 	list := names(base.Files)
 	switch cmd {
 	case "update":
-		if base.Schema == 2 {
-			target := snapshot{Schema: 2, Version: next.Version, Files: map[string]string{}, Extensions: base.Extensions}
-			for name := range base.Files {
-				text, ok := next.Files[name]
-				if !ok {
-					return fmt.Errorf("catalog no longer contains %s, review manually", name)
-				}
-				target.Files[name] = text
-			}
-			return syncFiles(root, base, target, dry)
+		target, err := updateTarget(base, next)
+		if err != nil {
+			return err
 		}
-		if _, managed := base.Files["AGENTS.md"]; !managed {
-			delete(next.Files, "AGENTS.md")
-		}
-		return syncFiles(root, base, next, dry)
+		return syncFiles(root, base, target, dry)
 	case "contribute":
 		if len(args) > 1 && args[1] == "prepare" {
 			args = args[1:]
@@ -252,6 +245,24 @@ func run(root *os.Root, args []string, next snapshot) error {
 		return errors.New("restore missing files from Git or resolve local deletions")
 	}
 	return nil
+}
+
+func updateTarget(base, next snapshot) (snapshot, error) {
+	if base.Schema == 2 {
+		target := snapshot{Schema: 2, Version: next.Version, Files: map[string]string{}, Extensions: base.Extensions}
+		for name := range base.Files {
+			text, ok := next.Files[name]
+			if !ok {
+				return snapshot{}, fmt.Errorf("catalog no longer contains %s, review manually", name)
+			}
+			target.Files[name] = text
+		}
+		return target, nil
+	}
+	if _, managed := base.Files["AGENTS.md"]; !managed {
+		delete(next.Files, "AGENTS.md")
+	}
+	return next, nil
 }
 
 func main() {

@@ -51,6 +51,8 @@ func replayJournal(events []dashEvent, committed int) ([]dashStory, error) {
 		if index < committed {
 			pendingAnswered := s.Decision != nil && answered[key{e.RunID, s.Decision.EventID}]
 			err = s.applyStored(e, pendingAnswered, answered[id])
+		} else if (e.Type == "report.available" || e.Type == "decision.requested") && e.Phase == finalizePhase && s.CIFreshness != "current" {
+			err = errors.New("review finalization requires current CI with a verified revision and base")
 		} else if s.reportMovesTarget(e) || (e.Type == "report.available" && s.staleAttempt(e)) {
 			err = errors.New("review target changed since the latest CI attempt")
 		} else {
@@ -61,10 +63,17 @@ func replayJournal(events []dashEvent, committed int) ([]dashStory, error) {
 		}
 		s.trackReview(e)
 		s.trackOutcome(e)
+		if r := s.Review; r != nil && r.Status == "reported" {
+			s.lastReportedReview = r
+		}
 		s.Updated = e.Timestamp
 		s.Actor = cmp.Or(e.Actor, s.Actor)
 		s.Message = e.Message
 		s.History = append(s.History, e)
+	}
+	// Keep the raw attempt during replay for historical v1 review transitions.
+	for i := range stories {
+		stories[i].projectCI()
 	}
 	return stories, nil
 }
@@ -114,7 +123,7 @@ func (s *dashStory) applyStored(e dashEvent, pendingAnswered, answered bool) err
 	if moved && pendingAnswered && !humanPhase(q.Phase) && s.Decision == nil {
 		s.Decision, s.Session = q, session
 	}
-	if e.Type == "decision.requested" && !answered && e.CausationID != "" && s.checkReportLink(e.CausationID) != nil {
+	if e.Type == "decision.requested" && !answered && ((e.Phase == finalizePhase && s.CIFreshness != "current") || (e.CausationID != "" && s.checkReportLink(e.CausationID) != nil)) {
 		s.Decision, s.Session = nil, session
 	}
 	return nil
@@ -130,6 +139,11 @@ func (s *dashStory) usedCycle(cycle string) bool {
 }
 
 func (s *dashStory) applyEvent(e dashEvent) error {
+	for _, sha := range []string{e.LocalSHA, e.RemoteSHA} {
+		if sha != "" && (e.Type != "delivery.updated" || (sha != "unknown" && !commitID.MatchString(sha))) {
+			return errors.New("expected a full local or remote SHA or unknown on delivery.updated")
+		}
+	}
 	if g := e.DecisionGroup; g != "" {
 		request := e.Type == "decision.requested" && e.Phase != finalizePhase
 		handoff := e.Type == "report.available" && e.Phase == attestationPhase
@@ -161,7 +175,7 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 
 	switch e.Type {
 	case "delivery.updated":
-		if e.CI == "" && e.Integration == "" && e.Deployment == "" && e.PullRequest == "" && e.TargetBranch == "" && e.MergeCommit == "" && e.Release == "" && e.Environment == "" {
+		if e.LocalSHA == "" && e.RemoteSHA == "" && e.CI == "" && e.Integration == "" && e.Deployment == "" && e.PullRequest == "" && e.TargetBranch == "" && e.MergeCommit == "" && e.Release == "" && e.Environment == "" {
 			return errors.New("missing delivery status")
 		}
 		// A new delivery target must not inherit evidence from a different one.
@@ -173,8 +187,14 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 		if q := s.Decision; q != nil && humanPhase(q.Phase) && changed(e.Base, q.Base) {
 			targetChanged = true
 		}
+		if changed(e.PullRequest, s.PullRequest) && s.PullRequest != "" {
+			s.RemoteSHA = ""
+		}
+		s.LocalSHA = cmp.Or(e.LocalSHA, s.LocalSHA)
+		s.RemoteSHA = cmp.Or(e.RemoteSHA, s.RemoteSHA)
+		invalidate := targetChanged || s.headMismatch()
 		closed := e.Integration != "" && e.Integration != "unknown" && e.Integration != "pending"
-		if r := s.Review; r != nil && r.ReportID != "" && (targetChanged || e.CI != "" || changed(e.MergeCommit, s.MergeCommit) || closed) {
+		if r := s.Review; r != nil && r.ReportID != "" && (invalidate || e.CI != "" || changed(e.MergeCommit, s.MergeCommit) || closed) {
 			if s.Evidence == r.Evidence {
 				s.Evidence = ""
 			}
@@ -186,11 +206,13 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 			}
 		}
 		// A reply may already have cleared Review while leaving its report visible.
-		if (targetChanged || e.CI != "") && s.LastCI != nil && s.evidenceTrigger == s.LastCI.EventID {
+		if (invalidate || e.CI != "") && s.LastCI != nil && s.evidenceTrigger == s.LastCI.EventID {
 			s.Evidence, s.evidenceTrigger = "", ""
 		}
 		if targetChanged {
 			s.TargetSHA = ""
+		}
+		if invalidate {
 			s.Review = nil
 			s.CI = "unknown"
 		}

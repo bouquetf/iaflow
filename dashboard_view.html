@@ -277,10 +277,21 @@ function card(parent,s,opened) {
     ['CI',s.CI],[t('Integration','Intégration'),s.Integration],[t('Deployment','Déploiement'),s.Deployment]
   ]);
   add(box,'p',[t('Candidate','Candidat'),s.Revision,s.TargetSHA && t('Target','Cible'),s.TargetSHA].filter(Boolean).join(' · '));
+  const unknown=t('Unknown','Inconnu');
+  fields(box,[[t('Local SHA','SHA local'),s.LocalSHA || unknown],[t('Published head','Tête publiée'),s.RemoteSHA || unknown]]);
+  if (s.CIAction) {
+    const actions={
+      'verify-heads':t('Verify both heads before running CI.','Vérifier les deux têtes avant la CI.'),
+      'reconcile-heads':t('Reconcile local, published and candidate revisions before rerunning CI.','Réconcilier les révisions locale, publiée et candidate avant de relancer la CI.'),
+      'verify-base-and-revision':t('Verify the tested revision and target SHA and record a new build.','Vérifier la révision testée et le SHA cible puis consigner un nouveau build.'),
+      'rerun-ci':t('Run CI on the current candidate and target.','Relancer la CI sur le candidat et la cible actuels.')
+    };
+    add(box,'p',actions[s.CIAction] || s.CIAction,'warn');
+  }
   if (s.LastCI) {
     const labels={current:t('Current','À jour'),stale:t('Stale','Obsolète'),unverified:t('Unverified','Non vérifiée')};
     const ci=s.LastCI;
-    add(box,'p',[t('Last CI','Dernière CI'),labels[s.CIFreshness],ci.ci,ci.revision,ci.base,date(ci.timestamp),ci.evidence].filter(Boolean).join(' · '),s.CIFreshness==='current'?'':'warn');
+    add(box,'p',[t('Last CI','Dernière CI'),labels[s.CIFreshness],ci.ci,t('Tested SHA','SHA testé'),ci.revision,t('Tested base','Base testée'),ci.base || unknown,date(ci.timestamp),ci.evidence].filter(Boolean).join(' · '),s.CIFreshness==='current'?'':'warn');
   }
   const delivery = [['PR',s.PullRequest],[t('Target','Cible'),s.TargetBranch],['Merge',s.MergeCommit],['Release',s.Release],[t('Environment','Environnement'),s.Environment]].filter(pair=>pair[1]);
   if (delivery.length) fields(box,delivery);
@@ -307,7 +318,7 @@ function card(parent,s,opened) {
   for (const e of [...events].reverse()) {
     const item = add(list,'li');
     add(item,'time',date(e.timestamp)+' · '+e.cycle);
-    add(item,'div',[e.type,e.actor,e.phase,e.planned && (e.completed||0)+' / '+e.planned,e.verdict,e.option,e.question,e.pullRequest,e.ci,e.targetBranch,e.integration,e.mergeCommit,e.release,e.environment,e.deployment].filter(Boolean).join(' · '));
+    add(item,'div',[e.type,e.actor,e.phase,e.planned && (e.completed||0)+' / '+e.planned,e.verdict,e.option,e.question,e.pullRequest,e.localSha,e.remoteSha,e.ci,e.targetBranch,e.integration,e.mergeCommit,e.release,e.environment,e.deployment].filter(Boolean).join(' · '));
     add(item,'p',[e.message,e.evidence,e.revision].filter(Boolean).join(' · '));
   }
 }
