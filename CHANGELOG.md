@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.1
+
+- Show the next verification step for open pull requests targeting the
+  default branch. Distinguish diverged branches, commits already integrated
+  and unavailable local history. Refresh Git references before running
+  `iaflow dashboard sync github`.
+- Request the 20 most recently updated pull requests in descending order.
+  Existing manifests and workflow settings need no changes.
+
 ## 0.7.0
 
 - Configure optional read-only deployment reconciliation after CI or after

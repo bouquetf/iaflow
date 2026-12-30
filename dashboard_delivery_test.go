@@ -16,9 +16,9 @@ func TestDeliveryOverview(t *testing.T) {
 		fixtures := map[string]string{
 			"":                    `{"default_branch":"trunk"}`,
 			"/commits?per_page=1": fmt.Sprintf(`[{"sha":"%s"}]`, main),
-			"/pulls?state=all&sort=updated&per_page=20": fmt.Sprintf(`[{"number":1,"state":"closed","base":{"ref":"staging"},"merged_at":"2026-01-01T00:00:00Z","merge_commit_sha":"%s"},{"number":2,"state":"open","draft":true,"merge_commit_sha":"%s"}]`, merge, merge),
-			"/releases?per_page=20":                     `[{"tag_name":"v2","published_at":"2026-03-01T00:00:00Z"},{"tag_name":"v1","published_at":"2026-02-01T00:00:00Z"},{"tag_name":"preview","prerelease":true,"published_at":"2026-01-02T00:00:00Z"}]`,
-			"/tags?per_page=100":                        fmt.Sprintf(`[{"name":"only-tag","commit":{"sha":"%[1]s"}},{"name":"v2","commit":{"sha":"%[1]s"}},{"name":"v1","commit":{"sha":"%[1]s"}},{"name":"preview","commit":{"sha":"%[1]s"}}]`, tag),
+			"/pulls?state=all&sort=updated&direction=desc&per_page=20": fmt.Sprintf(`[{"number":1,"state":"closed","base":{"ref":"staging"},"merged_at":"2026-01-01T00:00:00Z","merge_commit_sha":"%s"},{"number":2,"state":"open","draft":true,"merge_commit_sha":"%s"}]`, merge, merge),
+			"/releases?per_page=20": `[{"tag_name":"v2","published_at":"2026-03-01T00:00:00Z"},{"tag_name":"v1","published_at":"2026-02-01T00:00:00Z"},{"tag_name":"preview","prerelease":true,"published_at":"2026-01-02T00:00:00Z"}]`,
+			"/tags?per_page=100":    fmt.Sprintf(`[{"name":"only-tag","commit":{"sha":"%[1]s"}},{"name":"v2","commit":{"sha":"%[1]s"}},{"name":"v1","commit":{"sha":"%[1]s"}},{"name":"preview","commit":{"sha":"%[1]s"}}]`, tag),
 		}
 		return json.Unmarshal([]byte(fixtures[route]), v)
 	}
@@ -91,5 +91,16 @@ func TestDeliveryContextChange(t *testing.T) {
 	p := pullSummary{Branch: "work", Head: strings.Repeat("a", 40), UniquePrefix: "aaaaaaaa"}
 	if p.matches("work", "aaaaaaa") || p.matches("other", p.Head) || !p.matches("work", "aaaaaaaa") || !p.matches("work", p.Head) {
 		t.Fatal("unsafe PR match")
+	}
+}
+
+func TestIntegrationStep(t *testing.T) {
+	for input, want := range map[string]string{
+		"0\t1\n": "qualify", "0 2": "qualify", "1 2": "replay", "2 0": "contained",
+		"0 0": "contained", "": "unknown", "-1 2": "unknown", "a 0": "unknown", "0 1 2": "unknown",
+	} {
+		if got := integrationStep(input); got != want {
+			t.Errorf("%q: got %q, want %q", input, got, want)
+		}
 	}
 }

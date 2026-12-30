@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -24,7 +25,7 @@ type deliveryOverview struct {
 	Tags                            []string
 }
 type pullSummary struct {
-	UniquePrefix                                                    string
+	NextStep, UniquePrefix                                          string
 	Number                                                          int
 	Title, Branch, Target, State, Head, Merge, Integration, Release string
 	MergedAt                                                        *time.Time
@@ -97,7 +98,7 @@ func collectDelivery(repo string, get githubRead, contains func(string, string) 
 		path string
 		out  any
 	}{
-		{"", &meta}, {"/commits?per_page=1", &head}, {"/pulls?state=all&sort=updated&per_page=20", &pulls},
+		{"", &meta}, {"/commits?per_page=1", &head}, {"/pulls?state=all&sort=updated&direction=desc&per_page=20", &pulls},
 		{"/releases?per_page=20", &releases}, {"/tags?per_page=100", &tags},
 	} {
 		if err := get(q.path, q.out); err != nil {
@@ -176,6 +177,14 @@ func (d dashboard) syncGitHub(root *os.Root) error {
 		if !commitID.MatchString(p.Head) {
 			continue
 		}
+		if p.State == "open" && p.Target == data.DefaultBranch {
+			// Missing objects must never be treated as evidence of divergence.
+			counts, err := git("rev-list", "--left-right", "--count", data.Head+"..."+p.Head).Output()
+			if err != nil {
+				counts = nil
+			}
+			data.Pulls[i].NextStep = integrationStep(string(counts))
+		}
 		short, err := git("rev-parse", "--verify", "--short=7", p.Head+"^{commit}").Output()
 		if err == nil {
 			data.Pulls[i].UniquePrefix = strings.TrimSpace(string(short))
@@ -221,4 +230,23 @@ func (p pullSummary) matches(branch, revision string) bool {
 		return false
 	}
 	return revision == p.Head || len(p.UniquePrefix) >= 7 && strings.HasPrefix(revision, p.UniquePrefix) && strings.HasPrefix(p.Head, revision)
+}
+
+func integrationStep(counts string) string {
+	fields := strings.Fields(counts)
+	if len(fields) != 2 {
+		return "unknown"
+	}
+	behind, e1 := strconv.ParseUint(fields[0], 10, 64)
+	ahead, e2 := strconv.ParseUint(fields[1], 10, 64)
+	switch {
+	case e1 != nil || e2 != nil:
+		return "unknown"
+	case ahead == 0:
+		return "contained"
+	case behind > 0:
+		return "replay"
+	default:
+		return "qualify"
+	}
 }
