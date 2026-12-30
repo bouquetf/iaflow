@@ -1,0 +1,200 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+type dashboardConfig struct {
+	Enabled       bool  `yaml:"enabled"`
+	AutoStart     bool  `yaml:"autoStart,omitempty"`
+	AutoOpen      bool  `yaml:"autoOpen,omitempty"`
+	Refresh       int   `yaml:"refreshSeconds,omitempty"`
+	Health        int   `yaml:"healthCheckSeconds,omitempty"`
+	Idle          int   `yaml:"inactivityMinutes,omitempty"`
+	Notifications *bool `yaml:"notifications,omitempty"`
+}
+
+func (c dashboardConfig) validate() error {
+	if c.Refresh < 0 || c.Refresh > 3600 || c.Health < 0 || c.Health > 86400 || c.Idle < 0 || c.Idle > 525600 {
+		return errors.New("invalid dashboard interval")
+	}
+	return nil
+}
+
+type dashboard struct {
+	dashboardConfig
+	dir, language string
+}
+
+func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
+	c, err := projectSettings(root, true)
+	if err != nil {
+		return err
+	}
+	d := dashboard{language: "en", dashboardConfig: dashboardConfig{Enabled: true}}
+	if c != nil {
+		d.language = c.Project.Language
+		if c.Dashboard != nil {
+			d.dashboardConfig = *c.Dashboard
+		}
+	}
+	cmd := strings.Join(args, " ")
+	if !d.Enabled && cmd != "stop" {
+		if cmd == "status --json" {
+			return json.NewEncoder(os.Stdout).Encode(dashSnapshot{Disabled: true})
+		}
+		fmt.Println("Dashboard disabled")
+		return nil
+	}
+	if d.Refresh == 0 {
+		d.Refresh = 5
+	}
+	if d.Health == 0 {
+		d.Health = 300
+	}
+	if d.Idle == 0 {
+		d.Idle = 15
+	}
+	d.dir, err = dashDir(root)
+	if err != nil {
+		return err
+	}
+	switch cmd {
+	case "status", "status --json":
+		s, err := d.snapshot(time.Now().UTC())
+		if err != nil {
+			return err
+		}
+		if cmd == "status --json" {
+			return json.NewEncoder(os.Stdout).Encode(s)
+		}
+		for _, x := range s.Stories {
+			fmt.Printf("%s/%s cycle %s: %s (%s), verdict %s, CI %s, integration %s, deployment %s\n", x.RunID, x.Story, x.Cycle, x.Phase, x.Session, x.Verdict, x.CI, x.Integration, x.Deployment)
+		}
+		for _, x := range s.Stories {
+			if x.Decision != nil {
+				fmt.Println(x.RunID, x.Story, x.Decision.Question, x.Decision.Options)
+			}
+		}
+		for _, line := range append(s.Warnings, s.Alerts...) {
+			fmt.Println(line)
+		}
+	case "watch":
+		return d.watch()
+	case "stop":
+		return d.stop()
+	case "record":
+		b, err := io.ReadAll(io.LimitReader(input, 65537))
+		if err != nil {
+			return err
+		}
+		if len(b) > 65536 {
+			return errors.New("dashboard event exceeds 64 KiB")
+		}
+		var e dashEvent
+		dec := json.NewDecoder(bytes.NewReader(b))
+		dec.DisallowUnknownFields()
+		if err = dec.Decode(&e); err != nil {
+			return err
+		}
+		if dec.Decode(new(any)) != io.EOF {
+			return errors.New("expected exactly one dashboard event")
+		}
+		return d.record(e)
+	case "", "rebuild":
+		return dashLocked(d.dir, func() error { return d.publish(time.Now().UTC()) })
+	default:
+		return errors.New("usage: iaflow dashboard [status [--json]|record|watch|stop|rebuild]")
+	}
+	return nil
+}
+
+func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
+	events, warnings, err := dashRead(d.dir)
+	if err != nil {
+		return dashSnapshot{}, err
+	}
+	stories, err := replayDashboard(events)
+	if err != nil {
+		return dashSnapshot{}, err
+	}
+	mon, err := d.monitor()
+	if err != nil {
+		return dashSnapshot{}, err
+	}
+	s := dashSnapshot{Notifications: d.Notifications == nil || *d.Notifications, Stories: stories, Warnings: warnings, Generated: now, Heartbeat: mon.At, Language: d.language, RefreshSeconds: d.Refresh, HealthCheckSeconds: d.Health}
+	for i := range s.Stories {
+		x := &s.Stories[i]
+		if x.Session == "running" && now.Sub(x.Updated) >= time.Duration(d.Idle)*time.Minute {
+			x.Session = "idle"
+		}
+
+		switch x.Session {
+		case "failed", "stopped", "idle", "launch failed":
+			s.Alerts = append(s.Alerts, x.RunID+"/"+x.Story+": "+x.Session)
+		}
+		for _, ev := range x.History {
+			if ev.Type == "report.available" && ev.Cycle == x.Cycle && ev.Revision == x.Revision && ev.Evidence == x.Evidence {
+				s.Alerts = append(s.Alerts, x.RunID+"/"+x.Story+": "+ev.Evidence)
+				break
+			}
+		}
+	}
+	return s, nil
+}
+
+func (d dashboard) publish(now time.Time) error {
+	s, err := d.snapshot(now)
+	if err != nil {
+		return err
+	}
+	html, err := renderDashboard(s)
+	if err != nil {
+		return err
+	}
+	data, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	if err = dashWrite(filepath.Join(d.dir, "snapshot.js"), []byte("window.iaflowUpdate("+string(data)+");")); err != nil {
+		return err
+	}
+	path := filepath.Join(d.dir, "index.html")
+	if err = dashWrite(path, html); err != nil {
+		return err
+	}
+	fmt.Println(path)
+	return nil
+}
+
+func (d dashboard) record(e dashEvent) error {
+	var first bool
+	err := dashLocked(d.dir, func() error {
+		err := dashAppend(d.dir, e, func(all []dashEvent) error {
+			_, err := replayDashboard(all)
+			first = e.Type == "cycle.started"
+			for _, prev := range all[:len(all)-1] {
+				if prev.RunID == e.RunID {
+					first = false
+				}
+			}
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		return d.publish(time.Now().UTC())
+	})
+	if err != nil || !first {
+		return err
+	}
+	return d.start()
+}

@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>IAFlow · Dashboard</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--dim:#b3c2d3;--accent:#69e0c2;--warn:#ffd28a;--line:#334256}
+body{margin:auto;max-width:1180px;background:#101820;color:#f5f8fc;font:1rem/1.5 system-ui;padding:3rem 5%;overflow-wrap:anywhere}
+header,.row,.actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.7rem}
+header{padding-bottom:1.2rem;border-bottom:1px solid var(--line)}
+header strong{letter-spacing:.13em;color:var(--accent)}
+h1{font-size:clamp(1.7rem,4vw,2.4rem);letter-spacing:-.03em}
+h2{font-size:1.35rem;margin:2rem 0 1rem}
+h3,p{margin:0}
+small,footer,dt,time,summary,p,.tag{font-size:.92rem;color:var(--dim)}
+footer{margin-top:2rem}
+#metrics,#stories,dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
+#metrics div,article,.notice{padding:1.3rem;background:#1a2936;border:1px solid var(--line);border-radius:1rem}
+#metrics b{display:block;font-size:1.85rem;font-variant-numeric:tabular-nums}
+#stories{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+dl{grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));gap:.75rem}
+dd{margin:0}
+.notice{border-left:4px solid var(--warn);margin:.65rem 0}
+.notice p,.notice .actions,article>p{margin-top:.65rem}
+.actions{justify-content:flex-start}
+button,select{max-width:100%;font:inherit;color:inherit;background:#25394a;border:1px solid #587488;border-radius:.6rem;padding:.45rem .8rem}
+button,summary,select{cursor:pointer}
+button:hover,select:hover{border-color:var(--accent)}
+:focus-visible{outline:3px solid var(--warn);outline-offset:3px}
+summary{padding:.75rem 0;border-top:1px solid var(--line);color:var(--accent)}
+details:last-child summary{padding-bottom:0}
+ol{list-style:none;padding:0 0 0 .45rem}
+li{border-left:1px solid #587488;position:relative;padding:0 0 1rem 1rem}
+li:before{content:'';position:absolute;left:-.29rem;top:.5rem;background:var(--accent);border-radius:50%;width:.55rem;height:.55rem}
+.good{color:var(--accent)}
+.warn{color:var(--warn)}
+.tag{background:#101820;border-radius:.55rem;padding:.25rem .6rem}
+#status{margin-top:1.5rem}
+@media(max-width:850px){#stories{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){#metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}body{padding:1.25rem 4%}article,#metrics div,.notice{padding:1rem}}
+</style>
+<header><strong>IAFLOW / LOCAL</strong><span id="health" role="status"></span></header>
+<main>
+<h1 id="title"></h1>
+<section id="metrics"></section>
+<div id="status" role="status"></div>
+<button id="notify" hidden></button><section id="attention"></section>
+<div class="row"><h2 id="heading"></h2><select id="filter"></select></div>
+<section id="stories"></section>
+</main>
+<footer id="footer"></footer>
+<script type="application/json" id="snapshot">SNAPSHOT_DATA</script>
+<script>
+'use strict';
+const byID = id => document.getElementById(id);
+const initial = JSON.parse(byID('snapshot').textContent);
+const fr = /^fr\b/i.test(initial.Language);
+const t = (en, french) => fr ? french : en;
+document.documentElement.lang = t('en','fr');
+
+function add(parent, tag, text='', cls='') {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = text;
+  parent.append(node);
+  return node;
+}
+const date = value => new Date(value).toLocaleString(document.documentElement.lang);
+const duration = ms => {
+  const minutes = Math.max(0, Math.floor(ms/60000));
+  return minutes < 60 ? minutes+' min' : Math.floor(minutes/60)+' h '+(minutes%60)+' min';
+};
+const missing = t('Missing evidence','Justificatif absent');
+const interrupted = s => ['failed','launch failed','stopped'].includes(s.Session);
+const filters = [
+  [t('All stories','Toutes les stories'), () => true],
+  [t('Running','En cours'), s => s.Session==='running'],
+  [t('Decisions','Décisions'), s => s.Decision],
+  [t('Interrupted','Interrompues'), interrupted],
+  [t('New activity','Nouveautés'), s => changed(s)]
+];
+const filter = byID('filter');
+byID('title').textContent = t('Workflow dashboard','Tableau de bord');
+byID('heading').textContent = t('Stories','Stories');
+byID('footer').textContent = t('Read only · Reply in the coordinating conversation.','Lecture seule · Répondez dans la conversation de coordination.');
+filter.setAttribute('aria-label', t('Filter stories','Filtrer les stories'));
+for (const [label] of filters) add(filter,'option',label);
+
+// Keep the previous visit as a fixed baseline for the duration of this visit.
+const key = 'iaflow:'+location.pathname;
+let previous = {};
+try { previous = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+const storyKey = s => JSON.stringify([s.RunID,s.Story]);
+const changed = s => (s.History||[]).length > (previous[storyKey(s)]||0);
+
+function decision(parent,s) {
+  const d = s.Decision;
+  const box = add(parent,'article','','notice');
+  add(box,'h3',s.Story+' · '+d.question);
+  add(box,'p',[s.RunID,d.decisionId,d.revision,d.evidence||missing].join(' · '));
+  if (d.recommendation) add(box,'p',t('Recommended','Suggestion')+' · '+d.recommendation,'warn');
+  const buttons = add(box,'div','','actions');
+  const feedback = add(box,'p');
+  feedback.setAttribute('role','status');
+  for (const option of d.options||[]) {
+    const button = add(buttons,'button',t('Copy','Copier')+' · '+option);
+    button.id = JSON.stringify([storyKey(s),d.eventId,option]);
+    button.onclick = async () => {
+      const reply = [s.RunID,s.Story,d.cycle,d.decisionId,d.eventId,d.revision,option].join(' · ');
+      try {
+        await navigator.clipboard.writeText(reply);
+        feedback.textContent = t('Copied','Copié');
+      } catch {
+        feedback.textContent = t('Copy manually','Copier manuellement')+' · '+reply;
+      }
+    };
+  }
+}
+function fields(parent, pairs) {
+  const list = add(parent,'dl');
+  for (const [label, value] of pairs) {
+    const entry = add(list,'div');
+    add(entry,'dt',label);
+    add(entry,'dd',value || '—');
+  }
+}
+function card(parent,s,opened) {
+  const box = add(parent,'article');
+  const top = add(box,'div','','row');
+  add(top,'h3',s.Story);
+  if (changed(s)) add(top,'span',t('New','Nouveau'),'good');
+  add(top,'span',s.Session,'tag '+(interrupted(s)||s.Session==='idle'||s.Decision?'warn':'good'));
+  add(box,'p',[s.RunID,'Cycle '+s.Cycle,s.Actor,s.Phase].filter(Boolean).join(' · '));
+  if (s.Message) add(box,'div',s.Message);
+  if (s.NextCycle) add(box,'p',t('Next cycle','Cycle suivant')+' · '+s.NextCycle);
+  if (s.DependsOn?.length) add(box,'p',t('Depends on','Dépend de')+' · '+s.DependsOn.join(', '));
+  const verdict = [s.Verdict,s.VerdictCycle && 'Cycle '+s.VerdictCycle,s.VerdictRevision!==s.Revision && s.VerdictRevision,s.VerdictEvidence].filter(Boolean);
+  fields(box,[
+    [t('Tasks','Tâches'),s.Planned ? s.Completed+' / '+s.Planned : '—'],
+    [t('Last verdict','Dernier verdict'),verdict.join(' · ')],
+    [t('Last update','Mise à jour'),date(s.Updated)],
+    ['CI',s.CI],[t('Integration','Intégration'),s.Integration],[t('Deployment','Déploiement'),s.Deployment]
+  ]);
+  const detail = (name,label) => {
+    const section = add(box,'details');
+    const summary = add(section,'summary',label);
+    summary.id = JSON.stringify([storyKey(s),name]);
+    section.open = opened.has(summary.id);
+    return section;
+  };
+  const meta = detail('context',s.Branch||t('Context','Contexte'));
+  const elapsed = add(meta.firstChild,'span',' · '+duration((s.Session==='running'?Date.now():Date.parse(s.Updated))-Date.parse(s.Started)));
+  if (s.Session==='running') elapsed.dataset.started=s.Started;
+  if (!s.Evidence) add(meta.firstChild,'span',' · '+missing);
+  fields(meta,[['Worktree',s.Worktree],[t('Branch','Branche'),s.Branch],['Base',s.Base],
+    [t('Revision','Révision'),s.Revision],[t('Evidence','Justificatif'),s.Evidence||missing]]);
+  const events = s.History||[];
+  const history = detail('history',t('Timeline','Chronologie')+' · '+events.length);
+  const list = add(history,'ol');
+  for (const e of [...events].reverse()) {
+    const item = add(list,'li');
+    add(item,'time',date(e.timestamp)+' · '+e.cycle);
+    add(item,'div',[e.type,e.actor,e.phase,e.planned && (e.completed||0)+' / '+e.planned,e.verdict,e.option,e.question,e.ci,e.integration,e.deployment].filter(Boolean).join(' · '));
+    add(item,'p',[e.message,e.evidence,e.revision].filter(Boolean).join(' · '));
+  }
+}
+let current, lastContent, failed=false;
+function health() {
+  for (const span of document.querySelectorAll('[data-started]')) {
+    const value = ' · '+duration(Date.now()-Date.parse(span.dataset.started));
+    if (span.textContent!==value) span.textContent=value;
+  }
+  const age = Date.now()-Date.parse(current.Heartbeat);
+  const online = !failed && Date.parse(current.Heartbeat)>0 && age < (current.HealthCheckSeconds||300)*2000;
+  const label = failed ? t('Refresh failed','Actualisation impossible') :
+    online ? t('Live','En ligne') : Date.parse(current.Heartbeat)>0 ? t('Stale','Données anciennes') : t('Monitor offline','Suivi hors ligne');
+  const node = byID('health');
+  node.className = online?'good':'warn';
+  const text = '● '+label+' · '+date(current.Generated);
+  if (node.textContent!==text) node.textContent=text;
+}
+function render() {
+  const stories = current.Stories||[];
+  const active = document.activeElement.id;
+  const scroll = window.scrollY;
+  const opened = new Set([...document.querySelectorAll('details[open] summary')].map(n=>n.id));
+  const metrics = byID('metrics'), attention = byID('attention'), list = byID('stories');
+  for (const section of [metrics,attention,list]) section.replaceChildren();
+  add(add(metrics,'div','Stories'),'b',stories.length);
+  for (const [label,match] of filters.slice(1,4)) {
+    const count = stories.filter(match).length;
+    add(add(metrics,'div',label),'b',count,count?'good':'');
+  }
+  for (const s of stories) if (s.Decision) decision(attention,s);
+  for (const msg of [...current.Warnings||[],...current.Alerts||[]]) add(attention,'p',msg,'notice');
+  const status = stories.filter(changed).length+' '+t('with new activity','avec des nouveautés')+' · '+
+    stories.filter(s=>s.Decision).length+' '+t('pending decisions','décisions en attente');
+  if (byID('status').textContent!==status) byID('status').textContent=status;
+  for (const story of stories.filter(filters[filter.selectedIndex][1])) card(list,story,opened);
+  if (!list.childElementCount) add(list,'p',t('No stories to show','Aucune story à afficher'));
+  if (active) (byID(active)||filter).focus({preventScroll:true});
+  window.scrollTo(0,scroll);
+}
+filter.onchange=render;
+// Browser notifications are optional. Persist a per-story cursor across visits.
+const notify = byID('notify');
+const alertsKey = key + ':notifications';
+function notifications() {
+  const available = current.Notifications && 'Notification' in window;
+  notify.hidden = !available;
+  if (!available) return;
+  try {
+    let cursors = JSON.parse(localStorage.getItem(alertsKey));
+    const on = cursors && Notification.permission==='granted';
+    notify.textContent = on ? t('Mute alerts','Couper les alertes') : t('Enable alerts','Activer les alertes');
+    if (!on) return;
+    for (const story of current.Stories||[]) {
+      const id = storyKey(story);
+      const old = cursors[id]||{};
+      const events = story.History||[];
+      const messages = events.slice(old.count||0).map(e=>e.type).filter(type=>
+        ['decision.requested','session.stopped','session.failed','launch.failed','report.available'].includes(type));
+      if (story.Session==='idle' && (!old.idle || old.count!==events.length)) messages.push('idle');
+      for (const message of messages) new Notification('IAFlow · '+story.Story,{body:message});
+      cursors[id] = {count:events.length,idle:story.Session==='idle'};
+    }
+    localStorage.setItem(alertsKey,JSON.stringify(cursors));
+  } catch { notify.hidden=true; }
+}
+notify.onclick = async () => {
+  try {
+    if (localStorage.getItem(alertsKey)) localStorage.removeItem(alertsKey);
+    else if (await Notification.requestPermission()==='granted') {
+      const baseline = (current.Stories||[]).map(s=>[storyKey(s),{count:(s.History||[]).length,idle:s.Session==='idle'}]);
+      localStorage.setItem(alertsKey,JSON.stringify(Object.fromEntries(baseline)));
+    } else {notify.textContent=t('Browser alerts unavailable','Alertes indisponibles');return;}
+    notifications();
+  } catch { notify.hidden=true; }
+};
+window.iaflowUpdate = snapshot => {
+  current=snapshot;
+  failed=false;
+  health();
+  const content = JSON.stringify([snapshot.Stories,snapshot.Warnings,snapshot.Alerts,snapshot.Notifications]);
+  if (content===lastContent) return;
+  lastContent=content;
+  notifications();
+  render();
+  try {
+    localStorage.setItem(key,JSON.stringify(Object.fromEntries((current.Stories||[]).map(s=>[storyKey(s),(s.History||[]).length]))));
+  } catch {}
+};
+window.iaflowUpdate(initial);
+function poll() {
+  const script = document.createElement('script');
+  script.src='snapshot.js?'+Date.now();
+  script.onload=script.onerror=event=>{
+    if(event.type==='error') failed=true;
+    health();
+    script.remove();
+    setTimeout(poll,(current.RefreshSeconds||5)*1000);
+  };
+  document.head.append(script);
+}
+setInterval(health,5000);
+setTimeout(poll,(initial.RefreshSeconds||5)*1000);
+</script>
+</html>

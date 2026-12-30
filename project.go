@@ -17,7 +17,8 @@ import (
 const projectPath = ".iaflow/project.yaml"
 
 type projectConfig struct {
-	Project struct {
+	Dashboard *dashboardConfig `yaml:"dashboard,omitempty"`
+	Project   struct {
 		Name     string `yaml:"name"`
 		Branch   string `yaml:"default_branch"`
 		Language string `yaml:"language"`
@@ -145,6 +146,11 @@ func validBranch(branch string) bool {
 }
 
 func (c *projectConfig) validate(root *os.Root) error {
+	if c.Dashboard != nil {
+		if err := c.Dashboard.validate(); err != nil {
+			return err
+		}
+	}
 	p, d := c.Project, c.Deployment
 	if strings.TrimSpace(p.Name) == "" || strings.TrimSpace(p.Language) == "" || !validBranch(p.Branch) {
 		return errors.New("invalid project name, language or default_branch")

@@ -120,6 +120,7 @@ const usage = `iaflow - portable development workflow
 Run at the project root
   init [--dry-run] [--skip-agents-md]   Install the bundled workflow
   check-nfr STORY TASK... --spec SPEC...  Check required coverage in Markdown
+  dashboard [status [--json]|record|watch|stop|rebuild]  Local workflow dashboard
   configure [--dry-run]     Create a project configuration with deployment disabled
   capabilities              Validate and list project skill bindings
   plan CAPABILITY [--json]  Show the selected project procedure without executing it
@@ -142,6 +143,8 @@ func run(root *os.Root, args []string, next snapshot) error {
 	}
 	cmd := args[0]
 	switch cmd {
+	case "dashboard":
+		return dashboardCommand(root, args[1:], os.Stdin)
 	case "configure", "capabilities", "plan":
 		return projectCommand(root, args)
 	case "check-nfr":

@@ -1,6 +1,8 @@
 # Local workflow dashboard v1
 
-Status: proposal for discussion against IAFlow 0.5.2. No release is scheduled.
+Status: local implementation in progress against IAFlow 0.5.2. See the [adapter contract](../dashboard.md) and [checks](../dashboard-requirements.md).
+
+- NFR: NFR-DASH-001 NFR-DASH-002 NFR-DASH-003
 
 ## User outcome
 
@@ -38,6 +40,8 @@ The coordinator writes structured events through the CLI. Bundled skills and pro
   "timestamp": "2026-01-15T12:05:00Z",
   "type": "decision.recorded",
   "decisionId": "review-1",
+  "revision": "abc1234",
+  "causationId": "event-26",
   "option": "follow-up-tests",
   "nextCycle": "002"
 }

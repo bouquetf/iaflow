@@ -1,0 +1,60 @@
+package main
+
+import "time"
+
+type dashEvent struct {
+	Version        int       `json:"version"`
+	EventID        string    `json:"eventId"`
+	RunID          string    `json:"runId"`
+	Story          string    `json:"story"`
+	Cycle          string    `json:"cycle"`
+	Sequence       int       `json:"sequence,omitempty"`
+	Timestamp      time.Time `json:"timestamp,omitempty"`
+	Type           string    `json:"type"`
+	Revision       string    `json:"revision"`
+	Actor          string    `json:"actor,omitempty"`
+	Branch         string    `json:"branch,omitempty"`
+	Worktree       string    `json:"worktree,omitempty"`
+	Base           string    `json:"base,omitempty"`
+	Phase          string    `json:"phase,omitempty"`
+	Verdict        string    `json:"verdict,omitempty"`
+	CI             string    `json:"ci,omitempty"`
+	Integration    string    `json:"integration,omitempty"`
+	Deployment     string    `json:"deployment,omitempty"`
+	DecisionID     string    `json:"decisionId,omitempty"`
+	CausationID    string    `json:"causationId,omitempty"`
+	Option         string    `json:"option,omitempty"`
+	NextCycle      string    `json:"nextCycle,omitempty"`
+	Question       string    `json:"question,omitempty"`
+	Recommendation string    `json:"recommendation,omitempty"`
+	Evidence       string    `json:"evidence,omitempty"`
+	Message        string    `json:"message,omitempty"`
+	Options        []string  `json:"options,omitempty"`
+	DependsOn      []string  `json:"dependsOn,omitempty"`
+	Completed      int       `json:"completed,omitempty"`
+	Planned        int       `json:"planned,omitempty"`
+}
+type dashStory struct {
+	RunID, Story, Cycle, Revision                           string
+	Branch, Worktree, Base                                  string
+	Phase, Actor, Session                                   string
+	Verdict, VerdictCycle, VerdictRevision, VerdictEvidence string
+	CI, Integration, Deployment                             string
+	NextCycle, Message, Evidence                            string
+	Started, Updated                                        time.Time
+	Completed, Planned                                      int
+	DependsOn                                               []string
+	Decision                                                *dashEvent
+	History                                                 []dashEvent
+}
+type dashSnapshot struct {
+	Notifications                      bool
+	Disabled                           bool
+	Stories                            []dashStory
+	Warnings                           []string
+	Alerts                             []string
+	Generated                          time.Time
+	Heartbeat                          time.Time
+	RefreshSeconds, HealthCheckSeconds int
+	Language                           string
+}
