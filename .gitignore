@@ -3,3 +3,4 @@
 /dist/
 *.iaflow-tmp
 *.patch
+/tmp/pr-review/

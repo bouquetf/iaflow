@@ -37,6 +37,7 @@ func replayDashboard(events []dashEvent) ([]dashStory, error) {
 		if err := s.applyEvent(e); err != nil {
 			return nil, fmt.Errorf("dashboard event %d: %w", e.Sequence, err)
 		}
+		s.trackReview(e)
 		s.Updated = e.Timestamp
 		s.Actor = cmp.Or(e.Actor, s.Actor)
 		s.Message = e.Message
@@ -84,11 +85,30 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 		}
 		// A new delivery target must not inherit evidence from a different one.
 		changed := func(next, old string) bool { return next != "" && next != old }
-		if changed(e.PullRequest, s.PullRequest) {
+		targetChanged := changed(e.PullRequest, s.PullRequest) || changed(e.TargetBranch, s.TargetBranch)
+		if q := s.Decision; q != nil && humanPhase(q.Phase) && changed(e.Base, q.Base) {
+			targetChanged = true
+		}
+		closed := e.Integration != "" && e.Integration != "unknown" && e.Integration != "pending"
+		if r := s.Review; r != nil && r.ReportID != "" && (targetChanged || e.CI != "" || changed(e.MergeCommit, s.MergeCommit) || closed) {
+			if s.Evidence == r.Evidence {
+				s.Evidence = ""
+			}
+			if s.Decision != nil && s.Decision.CausationID == r.ReportID {
+				s.Decision = nil
+				if s.Session == "waiting" {
+					s.Session = "running"
+				}
+			}
+		}
+		if targetChanged {
+			s.Review = nil
 			s.CI = "unknown"
+		}
+		if changed(e.PullRequest, s.PullRequest) {
 			s.TargetBranch = ""
 		}
-		if changed(e.PullRequest, s.PullRequest) || changed(e.TargetBranch, s.TargetBranch) || changed(e.MergeCommit, s.MergeCommit) {
+		if targetChanged || changed(e.MergeCommit, s.MergeCommit) {
 			s.Integration = "unknown"
 			s.MergeCommit = ""
 			s.Release = ""
@@ -107,12 +127,25 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 		if strings.TrimSpace(e.Evidence) == "" {
 			return errors.New("missing report reference")
 		}
+		if humanPhase(e.Phase) {
+			if err := s.attestationReport(e); err != nil {
+				return err
+			}
+		}
 		s.Evidence = e.Evidence
 	case "session.stopped", "session.failed":
 		if s.Session != "running" && s.Session != "waiting" {
 			return errors.New("no active session")
 		}
 		s.Session = strings.TrimPrefix(e.Type, "session.")
+	case "phase.changed":
+		if s.Session == "completed" && s.Review != nil && s.Review.Status == "requested" && e.Phase == "review.started" && e.CausationID == s.Review.Trigger {
+			s.Session = "running"
+		}
+		if s.Session != "running" {
+			return errors.New("event requires a running session")
+		}
+		return s.applyActivity(e)
 	case "session.resumed":
 		if s.Session != "stopped" && s.Session != "failed" {
 			return errors.New("no interrupted session")
@@ -140,6 +173,9 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 		s.Session = "launch failed"
 	case "decision.recorded":
 		d := s.Decision
+		if d != nil && humanPhase(d.Phase) && e.NextCycle != "" {
+			return errors.New("review replies cannot authorize a new cycle")
+		}
 		if d == nil || d.DecisionID != e.DecisionID || d.EventID != e.CausationID || !slices.Contains(d.Options, e.Option) || s.usedCycle(e.NextCycle) || strings.TrimSpace(e.NextCycle) != e.NextCycle {
 			return errors.New("invalid or stale decision response")
 		}

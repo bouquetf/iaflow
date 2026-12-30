@@ -140,6 +140,11 @@ func dashRead(dir string) ([]dashEvent, []string, error) {
 
 // The caller holds dashLocked through validation, commit and snapshot refresh.
 func dashAppend(dir string, e dashEvent, validate func([]dashEvent) error) error {
+	return dashAppendPair(dir, e, nil, validate)
+}
+
+// Persist both records in the same log replacement so a crash cannot strand a report.
+func dashAppendPair(dir string, e dashEvent, follow *dashEvent, validate func([]dashEvent) error) error {
 	events, _, err := dashRead(dir)
 	if err != nil {
 		return err
@@ -177,13 +182,25 @@ func dashAppend(dir string, e dashEvent, validate func([]dashEvent) error) error
 	if e.Timestamp.IsZero() {
 		e.Timestamp = time.Now().UTC()
 	}
-	if err = validate(append(events, e)); err != nil {
+	events = append(events, e)
+	if follow != nil {
+		follow.Sequence, follow.Timestamp = seq+1, e.Timestamp
+		events = append(events, *follow)
+	}
+	if err = validate(events); err != nil {
 		return err
 	}
 	path := filepath.Join(dir, dashLogName(e.RunID))
 	line, err := json.Marshal(e)
 	if err != nil {
 		return err
+	}
+	if follow != nil {
+		next, err := json.Marshal(follow)
+		if err != nil {
+			return err
+		}
+		line = append(append(line, '\n'), next...)
 	}
 	previous, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {

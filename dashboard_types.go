@@ -40,6 +40,7 @@ type dashEvent struct {
 	Planned        int       `json:"planned,omitempty"`
 }
 type dashStory struct {
+	Review                                                       *dashReview `json:",omitempty"`
 	PullRequest, TargetBranch, MergeCommit, Release, Environment string
 	GitHubPulls                                                  []int
 	RunID, Story, Cycle, Revision                                string

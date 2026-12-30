@@ -101,11 +101,38 @@ try { previous = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
 const storyKey = s => JSON.stringify([s.RunID,s.Story]);
 const changed = s => (s.History||[]).length > (previous[storyKey(s)]||0);
 
+function reviewPanel(parent,s) {
+  const r = s.Review;
+  const box = add(parent,'article','','notice');
+  const label = r.Status==='reported' ? t('Review report','Rapport de revue') :
+    r.Status==='running' ? t('Review in progress','Revue en cours') : t('Review to start','Revue à lancer');
+  add(box,'h3',s.Story+' · '+label);
+  add(box,'p',[s.RunID,'PR #'+s.PullRequest,s.Revision,s.TargetBranch,'CI '+s.CI,r.Verdict].filter(Boolean).join(' · '));
+  if (r.Status!=='reported') {
+    const checks = {
+      'ci-not-successful':t('CI did not succeed. Inspect the failure before proceeding.','CI non réussie. Examiner la cause avant de poursuivre.'),
+      'verify-full-revision':t('Confirm the full revision.','Vérifier la révision complète.'),
+      'verify-target':t('Confirm the target branch.','Vérifier la branche cible.'),
+      'locate-ci-evidence':t('CI evidence reference missing.','Référence des preuves CI manquante.')
+    };
+    for (const check of r.Checks||[]) add(box,'p',checks[check] || check,'warn');
+  }
+  if (r.Summary) add(box,'p',r.Summary);
+  add(box,'p',r.Evidence || missing);
+  if (r.Status!=='reported') add(box,'p',t('Inspect the diff and evidence now. Share findings in the conversation.','Examinez le diff et les preuves dès maintenant. Signalez vos observations dans la conversation.'));
+  if (r.Status==='running' && (interrupted(s)||s.Session==='idle')) add(box,'p',t('Check reviewer activity before resuming.','Vérifier l’activité du relecteur avant reprise.'),'warn');
+}
+
 function decision(parent,s) {
   const d = s.Decision;
   const box = add(parent,'article','','notice');
   add(box,'h3',s.Story+' · '+d.question);
   add(box,'p',[s.RunID,d.decisionId,d.revision,d.evidence||missing].join(' · '));
+  if (d.phase==='review.attestation' || d.phase==='review.finalize') {
+    add(box,'p',[t('Target','Cible'),s.TargetBranch,d.base].join(' · '));
+    if (d.phase==='review.finalize') add(box,'p',t('Only the review is in scope. Merge and deployment require separate approval.','Seule la revue est concernée. La fusion et le déploiement nécessitent des accords distincts.'),'warn');
+    else add(box,'p',t('Use the separate trusted channel for the receipt. A reply does not authorize promotion or merge.','Transmettez le reçu par le canal de confiance distinct. La réponse ne vaut ni attestation ni accord de fusion.'),'warn');
+  }
   if (d.recommendation) add(box,'p',t('Recommended','Suggestion')+' · '+d.recommendation,'warn');
   const buttons = add(box,'div','','actions');
   const feedback = add(box,'p');
@@ -272,7 +299,10 @@ function render() {
     const count = stories.filter(match).length;
     add(add(metrics,'div',label),'b',count,count?'good':'');
   }
-  for (const s of stories) if (s.Decision) decision(attention,s);
+  for (const s of stories) {
+    if (s.Review) reviewPanel(attention,s);
+    if (s.Decision) decision(attention,s);
+  }
   for (const msg of [...current.Warnings||[],...current.Alerts||[]]) add(attention,'p',msg,'notice');
   const status = stories.filter(changed).length+' '+t('with new activity','avec des nouveautés')+' · '+
     stories.filter(s=>s.Decision).length+' '+t('pending decisions','décisions en attente');
@@ -300,8 +330,15 @@ function notifications() {
       const id = storyKey(story);
       const old = cursors[id]||{};
       const events = story.History||[];
-      const messages = events.slice(old.count||0).map(e=>e.type).filter(type=>
+      const messages = events.slice(old.count||0)
+        .filter(e=>e.type!=='decision.requested' || e.eventId===story.Decision?.eventId)
+        .filter(e=>e.type!=='report.available' || !['review.attestation','review.finalize'].includes(e.phase))
+        .map(e=>e.type).filter(type=>
         ['decision.requested','session.stopped','session.failed','launch.failed','report.available'].includes(type));
+      if (story.Review && story.Review.Status!=='reported' &&
+          events.slice(old.count||0).some(e=>e.eventId===story.Review.Trigger)) {
+        messages.push(t('Review the CI evidence in parallel','Lecture des preuves CI ouverte en parallèle'));
+      }
       if (story.Session==='idle' && (!old.idle || old.count!==events.length)) messages.push('idle');
       for (const message of messages) new Notification('IAFlow · '+story.Story,{body:message});
       cursors[id] = {count:events.length,idle:story.Session==='idle'};

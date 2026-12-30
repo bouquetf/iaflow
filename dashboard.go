@@ -92,6 +92,9 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 			fmt.Printf("%s/%s cycle %s: %s (%s), verdict %s, CI %s, integration %s, deployment %s\n", x.RunID, x.Story, x.Cycle, x.Phase, x.Session, x.Verdict, x.CI, x.Integration, x.Deployment)
 		}
 		for _, x := range s.Stories {
+			if x.Review != nil {
+				fmt.Println(x.RunID, x.Story, "review", x.Review.Status, x.Review.Trigger, x.Review.Verdict, x.Review.Summary, x.Review.Evidence)
+			}
 			if x.Decision != nil {
 				fmt.Println(x.RunID, x.Story, x.Decision.Question, x.Decision.Options)
 			}
@@ -203,8 +206,17 @@ func (d dashboard) publish(now time.Time) error {
 func (d dashboard) record(e dashEvent) error {
 	var first bool
 	err := dashLocked(d.dir, func() error {
-		err := dashAppend(d.dir, e, func(all []dashEvent) error {
-			_, err := replayDashboard(all)
+		err := dashAppendPair(d.dir, e, d.handoff(e), func(all []dashEvent) error {
+			stories, err := replayDashboard(all)
+			// Check new requests on admission without breaking historical v1 logs.
+			if err == nil && e.Type == "decision.requested" && e.CausationID != "" {
+				for _, story := range stories {
+					if story.RunID == e.RunID && story.Story == e.Story {
+						err = story.checkReportLink(e.CausationID)
+						break
+					}
+				}
+			}
 			first = e.Type == "cycle.started"
 			for _, prev := range all[:len(all)-1] {
 				if prev.RunID == e.RunID {
