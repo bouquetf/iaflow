@@ -36,6 +36,8 @@ li{border-left:1px solid #587488;position:relative;padding:0 0 1rem 1rem}
 li:before{content:'';position:absolute;left:-.29rem;top:.5rem;background:var(--accent);border-radius:50%;width:.55rem;height:.55rem}
 .good{color:var(--accent)}
 .warn{color:var(--warn)}
+.external{color:#d8baff}
+.dependency{color:#8acbff}
 .tag{background:#101820;border-radius:.55rem;padding:.25rem .6rem}
 #status{margin-top:1.5rem}
 @media(max-width:850px){#stories{grid-template-columns:minmax(0,1fr)}}
@@ -82,9 +84,11 @@ const missing = t('Missing evidence','Justificatif absent');
 const interrupted = s => ['failed','launch failed','stopped'].includes(s.Session);
 const filters = [
   [t('All stories','Toutes les stories'), () => true],
-  [t('Running','En cours'), s => s.Session==='running'],
+  [t('Running','En cours'), s => s.Session==='running' && !s.Wait],
   [t('Decisions','Décisions'), s => s.Decision],
   [t('Interrupted','Interrompues'), interrupted],
+  [t('External waits','Attentes externes'), s => s.Wait?.phase==='wait.external'],
+  [t('Dependency waits','Dépendances en attente'), s => s.Wait?.phase==='wait.dependency'],
   [t('New activity','Nouveautés'), s => changed(s)]
 ];
 const filter = byID('filter');
@@ -123,10 +127,31 @@ function reviewPanel(parent,s) {
   if (r.Status==='running' && (interrupted(s)||s.Session==='idle')) add(box,'p',t('Check reviewer activity before resuming.','Vérifier l’activité du relecteur avant reprise.'),'warn');
 }
 
-function decision(parent,s) {
+// The explicit group is for display only. Preserve every scoped answer.
+function groupKey(s) {
+  const d=s.Decision;
+  if (!d?.decisionGroup || d.phase==='review.finalize') return null;
+  return JSON.stringify([s.RunID,d.decisionGroup,d.phase,d.question,d.options]);
+}
+function decisionPanels(parent,stories) {
+  const groups=new Map();
+  for (const s of stories) {
+    if (!s.Decision) continue;
+    const id=groupKey(s);
+    if (!id) { decision(parent,s); continue; }
+    if (!groups.has(id)) {
+      const group=add(parent,'section');
+      add(group,'h2',s.Decision.decisionGroup+' · '+s.Decision.question);
+      add(group,'p',t('Answer separately for each revision.','Répondre séparément pour chaque révision.'));
+      groups.set(id,group);
+    }
+    decision(groups.get(id),s,true);
+  }
+}
+function decision(parent,s,grouped=false) {
   const d = s.Decision;
   const box = add(parent,'article','','notice');
-  add(box,'h3',s.Story+' · '+d.question);
+  add(box,'h3',grouped ? s.Story : s.Story+' · '+d.question);
   add(box,'p',[s.RunID,d.decisionId,d.revision,d.evidence||missing].join(' · '));
   if (d.phase==='review.attestation' || d.phase==='review.finalize') {
     add(box,'p',[t('Target','Cible'),s.TargetBranch,d.base].join(' · '));
@@ -139,6 +164,7 @@ function decision(parent,s) {
   feedback.setAttribute('role','status');
   for (const option of d.options||[]) {
     const button = add(buttons,'button',t('Copy','Copier')+' · '+option);
+    button.setAttribute('aria-label',[button.textContent,s.RunID,s.Story,d.revision].join(' · '));
     button.id = JSON.stringify([storyKey(s),d.eventId,option]);
     button.onclick = async () => {
       const reply = [s.RunID,s.Story,d.cycle,d.decisionId,d.eventId,d.revision,option].join(' · ');
@@ -197,6 +223,7 @@ function deliveryPanel(opened) {
     const title=add(row,'div');
     link(title,'#'+p.Number+' · '+p.Title,'pull/'+p.Number);
     add(title,'p',p.Branch+' → '+p.Target);
+    if (p.Head) add(title,'p',t('Remote','Distant')+' · '+p.Head);
     const status=add(row,'div');
     add(status,'b',p.State,p.State==='merged'?'good':'');
     if (p.MergedAt) add(status,'p',date(p.MergedAt));
@@ -231,18 +258,30 @@ function card(parent,s,opened) {
   const top = add(box,'div','','row');
   add(top,'h3',s.Story);
   if (changed(s)) add(top,'span',t('New','Nouveau'),'good');
-  add(top,'span',s.Session,'tag '+(interrupted(s)||s.Session==='idle'||s.Decision?'warn':'good'));
+  add(top,'span',s.Session,'tag '+(interrupted(s)||s.Session==='idle'||s.Decision?'warn':s.Wait?'':'good'));
   add(box,'p',[s.RunID,'Cycle '+s.Cycle,s.Actor,s.Phase].filter(Boolean).join(' · '));
-  if (s.Message) add(box,'div',s.Message);
+  if (s.Wait) {
+    const label=s.Wait.phase==='wait.external' ? t('External wait','Attente externe') : t('Dependency wait','Attente de dépendance');
+    const color=s.Wait.phase==='wait.external' ? 'external' : 'dependency';
+    add(top,'span',label,'tag '+color);
+    add(box,'p',[s.Wait.actor,s.Wait.message,s.Wait.evidence].filter(Boolean).join(' · '),color);
+  }
+  if (s.Message && s.Message!==s.Wait?.message) add(box,'div',s.Message);
   if (s.NextCycle) add(box,'p',t('Next cycle','Cycle suivant')+' · '+s.NextCycle);
   if (s.DependsOn?.length) add(box,'p',t('Depends on','Dépend de')+' · '+s.DependsOn.join(', '));
-  const verdict = [s.Verdict,s.VerdictCycle && 'Cycle '+s.VerdictCycle,s.VerdictRevision!==s.Revision && s.VerdictRevision,s.VerdictEvidence].filter(Boolean);
+  const verdict = [s.Verdict,s.VerdictAt && date(s.VerdictAt),s.VerdictCycle && 'Cycle '+s.VerdictCycle,s.VerdictRevision!==s.Revision && s.VerdictRevision,s.VerdictEvidence].filter(Boolean);
   fields(box,[
     [t('Tasks','Tâches'),s.Planned ? s.Completed+' / '+s.Planned : '—'],
     [t('Last verdict','Dernier verdict'),verdict.join(' · ')],
     [t('Last update','Mise à jour'),date(s.Updated)],
     ['CI',s.CI],[t('Integration','Intégration'),s.Integration],[t('Deployment','Déploiement'),s.Deployment]
   ]);
+  add(box,'p',[t('Candidate','Candidat'),s.Revision,s.TargetSHA && t('Target','Cible'),s.TargetSHA].filter(Boolean).join(' · '));
+  if (s.LastCI) {
+    const labels={current:t('Current','À jour'),stale:t('Stale','Obsolète'),unverified:t('Unverified','Non vérifiée')};
+    const ci=s.LastCI;
+    add(box,'p',[t('Last CI','Dernière CI'),labels[s.CIFreshness],ci.ci,ci.revision,ci.base,date(ci.timestamp),ci.evidence].filter(Boolean).join(' · '),s.CIFreshness==='current'?'':'warn');
+  }
   const delivery = [['PR',s.PullRequest],[t('Target','Cible'),s.TargetBranch],['Merge',s.MergeCommit],['Release',s.Release],[t('Environment','Environnement'),s.Environment]].filter(pair=>pair[1]);
   if (delivery.length) fields(box,delivery);
   for (const id of s.GitHubPulls||[]) {
@@ -301,8 +340,8 @@ function render() {
   }
   for (const s of stories) {
     if (s.Review) reviewPanel(attention,s);
-    if (s.Decision) decision(attention,s);
   }
+  decisionPanels(attention,stories);
   for (const msg of [...current.Warnings||[],...current.Alerts||[]]) add(attention,'p',msg,'notice');
   const status = stories.filter(changed).length+' '+t('with new activity','avec des nouveautés')+' · '+
     stories.filter(s=>s.Decision).length+' '+t('pending decisions','décisions en attente');
@@ -326,21 +365,35 @@ function notifications() {
     const on = cursors && Notification.permission==='granted';
     notify.textContent = on ? t('Mute alerts','Couper les alertes') : t('Enable alerts','Activer les alertes');
     if (!on) return;
-    for (const story of current.Stories||[]) {
+    // A peer may join a still-open question on a later refresh.
+    const stories=current.Stories||[];
+    const notified=new Set();
+    for (const s of stories) {
+      const group=groupKey(s);
+      if (group && (s.History||[]).slice(0,cursors[storyKey(s)]?.count||0).some(e=>e.eventId===s.Decision.eventId)) notified.add(group);
+    }
+    for (const story of stories) {
       const id = storyKey(story);
       const old = cursors[id]||{};
       const events = story.History||[];
-      const messages = events.slice(old.count||0)
-        .filter(e=>e.type!=='decision.requested' || e.eventId===story.Decision?.eventId)
-        .filter(e=>e.type!=='report.available' || !['review.attestation','review.finalize'].includes(e.phase))
-        .map(e=>e.type).filter(type=>
-        ['decision.requested','session.stopped','session.failed','launch.failed','report.available'].includes(type));
+      const messages=[];
+      const group=groupKey(story);
+      const updates=events.slice(old.count||0);
+      if (story.Decision && updates.some(e=>e.eventId===story.Decision.eventId) && !notified.has(group)) {
+        messages.push(group ? t('Shared question','Question commune') : 'decision.requested');
+        if (group) notified.add(group);
+      }
+      for (const e of updates) {
+        if (e.type==='report.available' && e.eventId!==story.Decision?.causationId &&
+            !['review.attestation','review.finalize'].includes(e.phase)) messages.push(e.type);
+        if (['session.stopped','session.failed','launch.failed'].includes(e.type)) messages.push(e.type);
+      }
       if (story.Review && story.Review.Status!=='reported' &&
-          events.slice(old.count||0).some(e=>e.eventId===story.Review.Trigger)) {
+          updates.some(e=>e.eventId===story.Review.Trigger)) {
         messages.push(t('Review the CI evidence in parallel','Lecture des preuves CI ouverte en parallèle'));
       }
       if (story.Session==='idle' && (!old.idle || old.count!==events.length)) messages.push('idle');
-      for (const message of messages) new Notification('IAFlow · '+story.Story,{body:message});
+      for (const message of new Set(messages)) new Notification('IAFlow · '+story.Story,{body:message});
       cursors[id] = {count:events.length,idle:story.Session==='idle'};
     }
     localStorage.setItem(alertsKey,JSON.stringify(cursors));

@@ -92,11 +92,18 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 			fmt.Printf("%s/%s cycle %s: %s (%s), verdict %s, CI %s, integration %s, deployment %s\n", x.RunID, x.Story, x.Cycle, x.Phase, x.Session, x.Verdict, x.CI, x.Integration, x.Deployment)
 		}
 		for _, x := range s.Stories {
+			fmt.Println(x.RunID, x.Story, "candidate", x.Revision, "target", x.TargetSHA)
+			if x.LastCI != nil {
+				fmt.Println("last CI", x.LastCI.CI, x.LastCI.Revision, x.LastCI.Base, x.CIFreshness)
+			}
+			if x.Wait != nil {
+				fmt.Println(x.Wait.Phase, x.Wait.Actor, x.Wait.Message, x.Wait.Evidence)
+			}
 			if x.Review != nil {
 				fmt.Println(x.RunID, x.Story, "review", x.Review.Status, x.Review.Trigger, x.Review.Verdict, x.Review.Summary, x.Review.Evidence)
 			}
 			if x.Decision != nil {
-				fmt.Println(x.RunID, x.Story, x.Decision.Question, x.Decision.Options)
+				fmt.Println(x.RunID, x.Story, x.Decision.DecisionGroup, x.Decision.Question, x.Decision.Options)
 			}
 		}
 		for _, line := range append(s.Warnings, s.Alerts...) {
@@ -139,7 +146,7 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 	if err != nil {
 		return dashSnapshot{}, err
 	}
-	stories, err := replayDashboard(events)
+	stories, err := replayJournal(events, len(events))
 	if err != nil {
 		return dashSnapshot{}, err
 	}
@@ -161,7 +168,7 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 				}
 			}
 		}
-		if x.Session == "running" && now.Sub(x.Updated) >= time.Duration(d.Idle)*time.Minute {
+		if x.Session == "running" && x.Wait == nil && now.Sub(x.Updated) >= time.Duration(d.Idle)*time.Minute {
 			x.Session = "idle"
 		}
 
@@ -169,9 +176,12 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 		case "failed", "stopped", "idle", "launch failed":
 			s.Alerts = append(s.Alerts, x.RunID+"/"+x.Story+": "+x.Session)
 		}
-		for _, ev := range x.History {
+		for j := len(x.History) - 1; j >= 0; j-- {
+			ev := x.History[j]
 			if ev.Type == "report.available" && ev.Cycle == x.Cycle && ev.Revision == x.Revision && ev.Evidence == x.Evidence {
-				s.Alerts = append(s.Alerts, x.RunID+"/"+x.Story+": "+ev.Evidence)
+				if x.Decision == nil || x.Decision.CausationID != ev.EventID {
+					s.Alerts = append(s.Alerts, x.RunID+"/"+x.Story+": "+ev.Evidence)
+				}
 				break
 			}
 		}
@@ -206,8 +216,13 @@ func (d dashboard) publish(now time.Time) error {
 func (d dashboard) record(e dashEvent) error {
 	var first bool
 	err := dashLocked(d.dir, func() error {
-		err := dashAppendPair(d.dir, e, d.handoff(e), func(all []dashEvent) error {
-			stories, err := replayDashboard(all)
+		follow := d.handoff(e)
+		err := dashAppendPair(d.dir, e, follow, func(all []dashEvent) error {
+			committed := len(all) - 1
+			if follow != nil {
+				committed--
+			}
+			stories, err := replayJournal(all, committed)
 			// Check new requests on admission without breaking historical v1 logs.
 			if err == nil && e.Type == "decision.requested" && e.CausationID != "" {
 				for _, story := range stories {

@@ -19,6 +19,7 @@ func TestAttestationHandoff(t *testing.T) {
 			must(t, d.record(ci))
 			report := event("review", "report.available")
 			report.Verdict, report.Phase, report.CausationID, report.Base = "NO GO", "review.attestation", "build", ci.Base
+			report.DecisionGroup = "receipt-channel"
 			report.Message, report.Evidence = "Build 8 checked, independent receipt missing", "review.md"
 			for _, change := range []func(*dashEvent){
 				func(e *dashEvent) { e.CausationID = "other" }, func(e *dashEvent) { e.Base = strings.Repeat("c", 40) },
@@ -33,9 +34,14 @@ func TestAttestationHandoff(t *testing.T) {
 			must(t, d.record(report))
 			must(t, d.record(report))
 			snapshot := func() dashStory { snap, err := d.snapshot(time.Now()); must(t, err); return snap.Stories[0] }
-			s := snapshot()
+			snap, err := d.snapshot(time.Now())
+			must(t, err)
+			if len(snap.Alerts) != 0 {
+				t.Fatal("duplicate alert for linked report")
+			}
+			s := snap.Stories[0]
 			q := s.Decision
-			if q == nil || s.Session != "waiting" || len(s.History) != 4 || q.CausationID != "review" || q.Evidence != report.Evidence || q.Base != ci.Base || len(q.Options) < 2 || s.Verdict == "GO" {
+			if q == nil || q.DecisionGroup != report.DecisionGroup || s.Session != "waiting" || len(s.History) != 4 || q.CausationID != "review" || q.Evidence != report.Evidence || q.Base != ci.Base || len(q.Options) < 2 || s.Verdict == "GO" {
 				t.Fatal(s)
 			}
 			if (lang == "fr") != strings.Contains(q.Question, "attestation indépendante") {
@@ -63,6 +69,7 @@ func TestAttestationHandoff(t *testing.T) {
 					t.Fatal("reply implied authorization or duplicate question")
 				}
 				final := report
+				final.DecisionGroup = ""
 				final.EventID, final.Phase, final.Evidence = "verified", "review.finalize", "verified.md"
 				if d.record(final) == nil {
 					t.Fatal("negative verdict offered for closure")

@@ -41,7 +41,7 @@ Send one JSON object per command (up to 64 KiB). All events require version 1, e
 | phase.changed / task.updated | phase or absolute completed and planned counts |
 | revision.changed | New revision invalidates pending requests and current evidence |
 | validation.recorded | verdict (GO, NO GO, PASS WITH RESERVATIONS) and optional evidence |
-| decision.requested | decisionId, question, options, optional recommendation and evidence |
+| decision.requested | decisionId, question, options, optional recommendation, evidence and decisionGroup |
 | decision.recorded | Same decisionId, causationId equal to request eventId, selected option and optional nextCycle |
 | launch.failed | Keep pending nextCycle and record message until cycle.started confirms launch |
 | session.stopped / session.failed / session.resumed / session.completed | Explicit lifecycle transitions |
@@ -49,6 +49,52 @@ Send one JSON object per command (up to 64 KiB). All events require version 1, e
 | report.available | Relative evidence reference |
 
 Copying an option is only a convenience. Record the human reply in the conversation before emitting a response. These observations grant no approval. Keep separate publication, integration and deployment gates. Custom adapters can use the same commands without migrating any skills.
+
+### Waiting and shared coordination
+
+Use a phase to report a prerequisite that needs no human choice. Supply the
+owner in actor and the specific resumption signal in message. Record a
+dependency as wait.dependency and a missing external observation or service
+as wait.external. Keep the underlying finding in one place. For example,
+after the start event above, send the following event once.
+
+```json
+{"version":1,"eventId":"blocked","runId":"demo","story":"A","cycle":"001","revision":"abc1234","type":"phase.changed","phase":"wait.dependency","actor":"integration team","message":"Resume when B is integrated","evidence":"checks/dependency.md"}
+```
+
+The snapshot retains Wait through other task updates and inactivity.
+A new phase or cycle clears it. Completing a session leaves prerequisites
+visible. To set or clear a wait on a completed session, use delivery.updated
+with phase wait.external, wait.dependency or wait.cleared. Repeat an unchanged
+delivery observation for v1 readers, for example integration set to unknown
+only if it is already unknown. Never repeat ci or invent a delivery state.
+This leaves the session completed. An explicit interruption remains visible. A pending human question has its own Decision and must be
+answered separately. Completing a session says nothing about story closure.
+
+Use an optional nonblank decisionGroup on decision.requested or an atomic
+review.attestation report for a shared coordination issue. For instance,
+set it to "reviewer-channel" across related requests. Use a fresh identifier
+for a new issue. Only pending requests in the same run with matching group,
+phase, question and ordered options share one heading and browser alert.
+Each retains its own context, copy buttons and answer. Replies still require
+the exact story, cycle, revision, request ID and decision ID. Never group
+a final approval. Grouped review.finalize events are rejected. Existing v1
+logs need no migration. Omit the field for older strict command readers.
+
+### Candidate and CI history
+
+Record CI on the exact revision it tested, with the full target SHA in
+base. On a new local commit, send revision.changed even if the remote PR
+has not moved. Never attribute a delayed build to a different revision.
+Use delivery.updated with targetBranch and base to signal a change of target SHA. The
+GitHub panel shows the remote head from the last explicit sync separately.
+
+LastCI preserves the latest terminal event. CIFreshness is current for
+full recorded source and target SHAs until the cycle, candidate, PR,
+target or attempt changes. A change marks it stale and clears active CI
+or replaces it with the new attempt. Incomplete SHA evidence is unverified.
+This compares recorded observations only. Check both live tips before any
+decision. VerdictAt dates the last validation, including a previous NO GO.
 
 ## Delivery lifecycle (D08)
 
@@ -66,7 +112,8 @@ For offline, private or other providers, append delivery.updated events even aft
 
 On each terminal CI result for a pull request, record delivery.updated with
 the PR, target branch, CI result, evidence reference and a short summary
-including the build and target SHA. Use one stable eventId per attempt.
+including the build and target SHA. Set revision to the tested commit and
+base to the target SHA. Use one stable eventId per attempt.
 Do not repeat the CI field on unrelated updates. A new attempt, revision
 or target needs fresh evidence. Never reuse approval.
 
@@ -82,7 +129,9 @@ Use the CI eventId as causationId for both events below:
   findings, limits, human observations (or pending), and a recommended next step.
   Use GO, NO GO or PASS WITH RESERVATIONS. Missing mandatory evidence blocks GO.
 
-Present the report and ask decision.requested for the next eligible action,
+Present the report as soon as available. Route authorized bounded corrections
+back to the builder and repeat the affected review. At a human decision
+boundary, ask decision.requested in the same turn for the next eligible action,
 with causationId set to the report eventId, evidence, explicit options and
 a recommendation. For independent attestation use the atomic handoff below
 instead of sending a second request. A new CI attempt invalidates a linked pending decision.
@@ -100,6 +149,10 @@ authorized checks and invite human inspection in parallel. Do not leave an
 idle report or repeat the same experiment. Present the evidence, exact PR,
 build, source and target revisions, limitations and the missing authority.
 For a shared blocker, ask once on the priority PR and link the other cases.
+When separate requests are required, use the same explicit decisionGroup on
+related review.attestation reports if supported. Keep each answer, receipt
+and verification tied to its own attempt and revisions. Never group final
+approvals or copy a reply across stories. Omit decisionGroup on older clients.
 Recheck every target after each integration.
 
 Use a v1 report.available with phase review.attestation, verdict NO GO,

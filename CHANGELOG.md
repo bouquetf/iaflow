@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.8.0
+
+- Pair independent PR reading packs with explicit human review decisions.
+  Keep attestation, finalization and merge approval separate.
+
+- Plan bounded outcomes with focused corrections, final documentation,
+  evidence reuse checks and conditional closure in one PR for new stories.
+  Existing delivery gates and separate human decisions remain in force.
+- Distinguish external and dependency waits from pending choices. Group
+  explicitly linked questions and browser alerts while retaining each reply.
+- Show the recorded candidate, remote head, dated verdict and last terminal
+  CI result with its SHA and freshness. A target SHA change expires old CI.
+  Existing v1 logs remain readable. Omit decisionGroup on older clients.
+
 ## 0.7.1
 
 - Show the next verification step for open pull requests targeting the

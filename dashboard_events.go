@@ -11,12 +11,25 @@ import (
 // replayDashboard consumes storage order. Sequence, not wall time, orders
 // events. Runs may be interleaved but never share story or decision state.
 func replayDashboard(events []dashEvent) ([]dashStory, error) {
+	return replayJournal(events, 0)
+}
+
+// committed excludes new input. Older v1 writers could already have stored a
+// response after a target SHA change. Replay those historical transitions
+// without relaxing admission for a new reply or restoring old CI evidence.
+func replayJournal(events []dashEvent, committed int) ([]dashStory, error) {
 	type key struct{ run, id string }
+	answered := map[key]bool{}
+	for _, e := range events[:committed] {
+		if e.Type == "decision.recorded" {
+			answered[key{e.RunID, e.CausationID}] = true
+		}
+	}
 	sequences := map[string]int{}
 	ids := map[key]bool{}
 	indexes := map[key]int{}
 	stories := []dashStory{}
-	for _, e := range events {
+	for index, e := range events {
 		if e.Version != 1 || strings.TrimSpace(e.RunID) == "" || strings.TrimSpace(e.Story) == "" || strings.TrimSpace(e.EventID) == "" || strings.TrimSpace(e.Revision) == "" || strings.TrimSpace(e.Cycle) == "" || e.Timestamp.IsZero() {
 			return nil, errors.New("incomplete or unsupported dashboard event")
 		}
@@ -34,16 +47,77 @@ func replayDashboard(events []dashEvent) ([]dashStory, error) {
 			stories = append(stories, dashStory{RunID: e.RunID, Story: e.Story, Verdict: "unknown"})
 		}
 		s := &stories[i]
-		if err := s.applyEvent(e); err != nil {
+		var err error
+		if index < committed {
+			pendingAnswered := s.Decision != nil && answered[key{e.RunID, s.Decision.EventID}]
+			err = s.applyStored(e, pendingAnswered, answered[id])
+		} else if s.reportMovesTarget(e) || (e.Type == "report.available" && s.staleAttempt(e)) {
+			err = errors.New("review target changed since the latest CI attempt")
+		} else {
+			err = s.applyEvent(e)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("dashboard event %d: %w", e.Sequence, err)
 		}
 		s.trackReview(e)
+		s.trackOutcome(e)
 		s.Updated = e.Timestamp
 		s.Actor = cmp.Or(e.Actor, s.Actor)
 		s.Message = e.Message
 		s.History = append(s.History, e)
 	}
 	return stories, nil
+}
+
+func (s *dashStory) reportMovesTarget(e dashEvent) bool {
+	return e.Type == "report.available" && humanPhase(e.Phase) && s.TargetSHA != "" && s.TargetSHA != e.Base
+}
+
+func (s *dashStory) staleAttempt(e dashEvent) bool {
+	ci := s.LastCI
+	return ci != nil && ci.Cycle == s.Cycle && ci.Revision == s.Revision && ci.EventID == e.CausationID && s.CIFreshness == "stale"
+}
+
+// Only already committed events can use these v1 compatibility transitions.
+// Never surface a stale report or a still unanswered superseded question.
+func (s *dashStory) applyStored(e dashEvent, pendingAnswered, answered bool) error {
+	q, session := s.Decision, s.Session
+	moved := e.Type == "delivery.updated" && e.CI == "" && s.TargetSHA != "" && e.Base != "" && e.Base != s.TargetSHA &&
+		(e.TargetBranch == "" || e.TargetBranch == s.TargetBranch) && (e.PullRequest == "" || e.PullRequest == s.PullRequest)
+	if s.reportMovesTarget(e) {
+		// A legacy report may be the first indication of target movement.
+		historical := *s
+		if s.staleAttempt(e) {
+			historical.CI = s.LastCI.CI
+		}
+		if err := historical.applyEvent(e); err != nil {
+			return err
+		}
+		s.TargetSHA, s.CI, s.CIFreshness = e.Base, "unknown", "stale"
+		s.Review, s.Evidence, s.evidenceTrigger = nil, "", ""
+		return nil
+	}
+	if s.staleAttempt(e) && s.CI == "unknown" && s.TargetSHA != "" {
+		if e.Type == "phase.changed" && e.Phase == "review.started" && session == "completed" {
+			s.Session = "running"
+		}
+		if e.Type == "report.available" {
+			// Validate against the historical attempt in a throwaway projection.
+			historical := *s
+			historical.CI = s.LastCI.CI
+			return historical.applyEvent(e)
+		}
+	}
+	if err := s.applyEvent(e); err != nil {
+		return err
+	}
+	if moved && pendingAnswered && !humanPhase(q.Phase) && s.Decision == nil {
+		s.Decision, s.Session = q, session
+	}
+	if e.Type == "decision.requested" && !answered && e.CausationID != "" && s.checkReportLink(e.CausationID) != nil {
+		s.Decision, s.Session = nil, session
+	}
+	return nil
 }
 
 func (s *dashStory) usedCycle(cycle string) bool {
@@ -56,6 +130,13 @@ func (s *dashStory) usedCycle(cycle string) bool {
 }
 
 func (s *dashStory) applyEvent(e dashEvent) error {
+	if g := e.DecisionGroup; g != "" {
+		request := e.Type == "decision.requested" && e.Phase != finalizePhase
+		handoff := e.Type == "report.available" && e.Phase == attestationPhase
+		if strings.TrimSpace(g) != g || !(request || handoff) {
+			return errors.New("invalid decision group")
+		}
+	}
 	if e.Planned < 0 || e.Completed < 0 || e.Completed > e.Planned {
 		return errors.New("invalid task counts")
 	}
@@ -86,6 +167,9 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 		// A new delivery target must not inherit evidence from a different one.
 		changed := func(next, old string) bool { return next != "" && next != old }
 		targetChanged := changed(e.PullRequest, s.PullRequest) || changed(e.TargetBranch, s.TargetBranch)
+		if s.TargetSHA != "" && changed(e.Base, s.TargetSHA) {
+			targetChanged = true
+		}
 		if q := s.Decision; q != nil && humanPhase(q.Phase) && changed(e.Base, q.Base) {
 			targetChanged = true
 		}
@@ -101,7 +185,12 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 				}
 			}
 		}
+		// A reply may already have cleared Review while leaving its report visible.
+		if (targetChanged || e.CI != "") && s.LastCI != nil && s.evidenceTrigger == s.LastCI.EventID {
+			s.Evidence, s.evidenceTrigger = "", ""
+		}
 		if targetChanged {
+			s.TargetSHA = ""
 			s.Review = nil
 			s.CI = "unknown"
 		}
@@ -117,6 +206,7 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 		if changed(e.Release, s.Release) || changed(e.Environment, s.Environment) {
 			s.Deployment = "unknown"
 		}
+		s.TargetSHA = cmp.Or(e.Base, s.TargetSHA)
 		s.PullRequest = cmp.Or(e.PullRequest, s.PullRequest)
 		s.TargetBranch = cmp.Or(e.TargetBranch, s.TargetBranch)
 		s.MergeCommit = cmp.Or(e.MergeCommit, s.MergeCommit)
@@ -131,8 +221,9 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 			if err := s.attestationReport(e); err != nil {
 				return err
 			}
+			s.TargetSHA = e.Base
 		}
-		s.Evidence = e.Evidence
+		s.Evidence, s.evidenceTrigger = e.Evidence, e.CausationID
 	case "session.stopped", "session.failed":
 		if s.Session != "running" && s.Session != "waiting" {
 			return errors.New("no active session")
@@ -206,6 +297,8 @@ func (s *dashStory) applyActivity(e dashEvent) error {
 	case "validation.recorded":
 		switch e.Verdict {
 		case "GO", "NO GO", "PASS WITH RESERVATIONS":
+			s.evidenceTrigger = ""
+			s.VerdictAt = &e.Timestamp
 			s.VerdictEvidence = e.Evidence
 			s.Verdict, s.VerdictCycle, s.VerdictRevision, s.Evidence = e.Verdict, e.Cycle, e.Revision, e.Evidence
 		default:

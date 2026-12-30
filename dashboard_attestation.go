@@ -20,7 +20,7 @@ func (d dashboard) handoff(e dashEvent) *dashEvent {
 	id := e.EventID + "/human"
 	q := dashEvent{Version: e.Version, EventID: id, DecisionID: id, RunID: e.RunID, Story: e.Story,
 		Cycle: e.Cycle, Revision: e.Revision, Base: e.Base, Phase: e.Phase, Type: "decision.requested",
-		CausationID: e.EventID, Evidence: e.Evidence, Message: e.Message,
+		DecisionGroup: e.DecisionGroup, CausationID: e.EventID, Evidence: e.Evidence, Message: e.Message,
 		Question: "How should we complete the independent attestation?",
 		Options:  []string{"Verify a receipt supplied separately", "Identify an authorized independent reviewer", "Request corrections", "Defer"}}
 	french := strings.HasPrefix(strings.ToLower(d.language), "fr")

@@ -26,6 +26,7 @@ type dashEvent struct {
 	CI             string    `json:"ci,omitempty"`
 	Integration    string    `json:"integration,omitempty"`
 	Deployment     string    `json:"deployment,omitempty"`
+	DecisionGroup  string    `json:"decisionGroup,omitempty"`
 	DecisionID     string    `json:"decisionId,omitempty"`
 	CausationID    string    `json:"causationId,omitempty"`
 	Option         string    `json:"option,omitempty"`
@@ -40,6 +41,11 @@ type dashEvent struct {
 	Planned        int       `json:"planned,omitempty"`
 }
 type dashStory struct {
+	evidenceTrigger                                              string
+	Wait                                                         *dashEvent `json:",omitempty"`
+	LastCI                                                       *dashEvent `json:",omitempty"`
+	CIFreshness, TargetSHA                                       string
+	VerdictAt                                                    *time.Time  `json:",omitempty"`
 	Review                                                       *dashReview `json:",omitempty"`
 	PullRequest, TargetBranch, MergeCommit, Release, Environment string
 	GitHubPulls                                                  []int

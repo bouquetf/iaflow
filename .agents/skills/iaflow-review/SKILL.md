@@ -45,6 +45,18 @@ An issue confined to a non-required width does not block by itself.
 Check whether it also violates another requirement. Without a policy,
 follow existing project requirements.
 
+## Outcome and closure
+
+Verify that any reused evidence still covers unchanged inputs, environment,
+scope and policy. Require the complete mandatory audit on the stabilized
+candidate. Track unchanged prerequisites by reference with the responsible
+party and the signal for resumption. A wait alone needs no human decision.
+For an agreed single PR, review the final guide, plan and closure changes
+alongside code and tests. Verify the exact source and target again after
+each integration. A change to either tip invalidates CI, receipts and
+revision-bound approvals. Confirm closure only after verifying integration.
+Keep publication, review finalization, merge and deployment decisions distinct.
+
 ## Parallel review after CI
 
 When authorized, use iaflow_pr_reviewer with iaflow-pr-review on the exact
@@ -55,7 +67,8 @@ The reviewer cannot attest, approve or act on a reply.
 
 On each terminal CI result for a pull request, record delivery.updated with
 the PR, target branch, CI result, evidence reference and a short summary
-including the build and target SHA. Use one stable eventId per attempt.
+including the build and target SHA. Set revision to the tested commit and
+base to the target SHA. Use one stable eventId per attempt.
 Do not repeat the CI field on unrelated updates. A new attempt, revision
 or target needs fresh evidence. Never reuse approval.
 
@@ -71,7 +84,9 @@ Use the CI eventId as causationId for both events below:
   findings, limits, human observations (or pending), and a recommended next step.
   Use GO, NO GO or PASS WITH RESERVATIONS. Missing mandatory evidence blocks GO.
 
-Present the report and ask decision.requested for the next eligible action,
+Present the report as soon as available. Route authorized bounded corrections
+back to the builder and repeat the affected review. At a human decision
+boundary, ask decision.requested in the same turn for the next eligible action,
 with causationId set to the report eventId, evidence, explicit options and
 a recommendation. For independent attestation use the atomic handoff below
 instead of sending a second request. A new CI attempt invalidates a linked pending decision.
@@ -89,6 +104,10 @@ authorized checks and invite human inspection in parallel. Do not leave an
 idle report or repeat the same experiment. Present the evidence, exact PR,
 build, source and target revisions, limitations and the missing authority.
 For a shared blocker, ask once on the priority PR and link the other cases.
+When separate requests are required, use the same explicit decisionGroup on
+related review.attestation reports if supported. Keep each answer, receipt
+and verification tied to its own attempt and revisions. Never group final
+approvals or copy a reply across stories. Omit decisionGroup on older clients.
 Recheck every target after each integration.
 
 Use a v1 report.available with phase review.attestation, verdict NO GO,

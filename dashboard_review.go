@@ -11,6 +11,50 @@ type dashReview struct {
 	Checks                                                []string
 }
 
+func terminalCI(ci string) bool {
+	switch strings.ToUpper(ci) {
+	case "SUCCESS", "PASS", "PASSED", "FAILURE", "FAILED", "ERROR", "ABORTED", "CANCELLED", "CANCELED", "UNSTABLE":
+		return true
+	}
+	return false
+}
+
+// Retain the last terminal result for comparison, never as current evidence
+// after a candidate, target, cycle or attempt change.
+func (s *dashStory) trackOutcome(e dashEvent) {
+	switch e.Type {
+	case "cycle.started", "revision.changed":
+		s.TargetSHA = ""
+		if s.LastCI != nil {
+			s.CIFreshness = "stale"
+		}
+	case "delivery.updated":
+		if terminalCI(e.CI) {
+			s.LastCI = &e
+			s.CIFreshness = "unverified"
+			if commitID.MatchString(e.Revision) && commitID.MatchString(e.Base) {
+				s.CIFreshness = "current"
+			}
+		} else if s.LastCI != nil && (s.CI == "unknown" || e.CI != "") {
+			s.CIFreshness = "stale"
+		}
+	}
+	if e.Type == "cycle.started" || e.Type == "phase.changed" {
+		s.Wait = nil
+	} else if e.Type != "delivery.updated" || s.Session != "completed" {
+		return
+	}
+	switch e.Phase {
+	case "wait.external", "wait.dependency":
+		s.Wait = &e
+	case "wait.cleared":
+		s.Wait = nil
+		if s.Phase == "wait.external" || s.Phase == "wait.dependency" {
+			s.Phase = e.Phase
+		}
+	}
+}
+
 func (s *dashStory) trackReview(e dashEvent) {
 	switch e.Type {
 	case "cycle.started", "revision.changed":
@@ -22,8 +66,7 @@ func (s *dashStory) trackReview(e dashEvent) {
 		}
 		if e.CI != "" {
 			s.Review = nil
-			switch strings.ToUpper(e.CI) {
-			case "SUCCESS", "PASS", "PASSED", "FAILURE", "FAILED", "ERROR", "ABORTED", "CANCELLED", "CANCELED", "UNSTABLE":
+			if terminalCI(e.CI) {
 				s.Review = &dashReview{Trigger: e.EventID, Status: "requested", Evidence: e.Evidence, Summary: e.Message}
 				s.Review.Checks = s.reviewChecks(e)
 			}
