@@ -16,7 +16,7 @@ import (
 	"unicode/utf8"
 )
 
-const version = "0.5.2"
+const version = "0.6.0"
 const lockPath = ".iaflow/workflow.lock"
 
 //go:embed all:catalog
