@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- Configure optional read-only deployment reconciliation after CI or after
+  integration. Choose service readiness, revision verification or both.
+  Inspect the plan with `iaflow plan deploy --json`.
+- Checks never authorize rollout or recovery. Existing manifests remain
+  compatible. Run `iaflow update` to refresh the deployment guidance.
+
 ## 0.6.0
 
 - Track parallel stories, decisions, validation history and delivery stages in
