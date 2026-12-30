@@ -70,6 +70,7 @@ func TestAdoptLegacyLock(t *testing.T) {
 	delete(old.Files, ".codex/agents/iaflow_deployer.toml")
 	delete(old.Files, ".agents/skills/iaflow-pr-review/SKILL.md")
 	delete(old.Files, ".codex/agents/iaflow_pr_reviewer.toml")
+	delete(old.Files, ".codex/agents/iaflow_alignment_verifier.toml")
 	must(t, syncFiles(r, snapshot{}, old, false))
 	putComponent(t, r, bundledPlan, "custom")
 	putComponent(t, r, localPlan, "local")

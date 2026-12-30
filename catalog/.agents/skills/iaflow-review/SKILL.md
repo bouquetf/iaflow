@@ -147,3 +147,34 @@ Compare local, published, tested and target revisions. Recheck the independent
 review separately from validation. Finalize only with current evidence.
 Report missing authority as an external wait with a named resumption signal.
 Never derive a receipt from a mandate plan, report or service readiness.
+
+## Requester decision on coverage
+
+For a story, the coordinator automatically assigns iaflow_alignment_verifier
+in a fresh read-only session when authorized. Supply the trusted specification,
+story, base, source, successor stories and redacted evidence. If the profile
+is not discovered yet, load its trusted instructions in a fresh read-only
+session and disclose the fallback. If isolation is unavailable, keep the
+check open. Use the independent findings in the PR reading pack, without
+repeating the same analysis. The coordinator checks every criterion is
+accounted for and presents the report before recording the actual reply.
+A changed specification, scope or evidence invalidates reuse.
+
+For an independent critical review, follow iaflow-pr-review and its
+criterion-by-criterion scope check first. Use the same CI trigger and
+reading pack. After review.started record report.available with phase
+review.coverage, the full target in base, full source in revision,
+causationId of the terminal delivery event, verdict, concise findings
+and evidence. Use NO GO for failed CI or missing mandatory evidence.
+The dashboard attaches a linked question. On older clients check status
+and, only if missing, send one decision.requested linked to the report
+with accept assessment only, redirect or defer. Never translate unrelated
+letter choices into another decision. A new attempt or changed input
+requires a fresh assessment. For local work without CI, present the
+report directly, without inventing a build.
+
+Keep the attestation status visible. If a separate mandatory receipt is
+missing, explain the missing authority, evidence and next step in the same
+handoff. Never replace a pending question. After the actual reply, route
+corrections or resume the existing attestation protocol on the same
+attempt. Never turn acceptance of coverage into approval of a receipt.

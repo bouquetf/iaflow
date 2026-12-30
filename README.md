@@ -291,3 +291,24 @@ for distinct local, published and tested revisions.
 Use [iaflow mandate](docs/mandate.md) to plan risk-based checks, compare
 the live working tree with an agreed scope and identify when to pause.
 The result is advisory. It never grants permissions or runs a delivery.
+
+## Requester decision on coverage
+
+For an independent critical review, follow iaflow-pr-review and its
+criterion-by-criterion scope check first. Use the same CI trigger and
+reading pack. After review.started record report.available with phase
+review.coverage, the full target in base, full source in revision,
+causationId of the terminal delivery event, verdict, concise findings
+and evidence. Use NO GO for failed CI or missing mandatory evidence.
+The dashboard attaches a linked question. On older clients check status
+and, only if missing, send one decision.requested linked to the report
+with accept assessment only, redirect or defer. Never translate unrelated
+letter choices into another decision. A new attempt or changed input
+requires a fresh assessment. For local work without CI, present the
+report directly, without inventing a build.
+
+Keep the attestation status visible. If a separate mandatory receipt is
+missing, explain the missing authority, evidence and next step in the same
+handoff. Never replace a pending question. After the actual reply, route
+corrections or resume the existing attestation protocol on the same
+attempt. Never turn acceptance of coverage into approval of a receipt.
