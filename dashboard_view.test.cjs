@@ -50,11 +50,13 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
       const d = story('D');
       delete d.Decision;
       d.Session = 'completed';
-      d.Wait = { type: 'phase.changed', eventId: 'wait', phase: 'wait.external', actor: 'operations', message: '<img src=x>' };
+      d.Wait = { type: 'phase.changed', eventId: 'wait', phase: 'wait.external', actor: 'operations', message: 'Jenkins #42 <img src=x>' };
       d.History = [d.Wait];
       for (const stories of [[a], [a, b, c, d]]) {
         await update(stories);
-        assert.equal(await page.locator('#stories article').count(), stories.length);
+        assert.equal(await page.locator('#map button').count(), stories.length);
+        assert.match(await page.locator('#map').innerText(),/Human input needed/);
+        assert.match(await page.locator('#stories').innerText(),/Business outcome not recorded/);
         const groups = stories.length === 1 ? 1 : 2;
         assert.equal(await page.locator('#attention h2').count(), groups);
         assert.equal(await page.evaluate(() => window.alerts.length), groups);
@@ -66,7 +68,10 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
         await page.locator('#notify').focus();
         await page.keyboard.press('Tab');
         assert.equal(await page.locator('#attention button:focus').count(), 1);
-        for (let i = 0; i < stories.length + 4; i++) {
+        await page.locator('#map button').first().focus();
+        await page.keyboard.press('Enter');
+        assert.equal(await page.locator('#story-title:focus').count(), 1);
+        for (let i = 0; i < 4; i++) {
           await page.keyboard.press('Tab');
           if (await page.evaluate(() => document.activeElement.textContent.startsWith('Timeline'))) break;
         }
@@ -76,17 +81,22 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
       }
       assert.equal(await page.locator('#attention section').first().locator('button').count(), 2);
       await page.locator('#filter').selectOption({ label: 'External waits' });
-      assert.match(await page.locator('#stories').innerText(), /External wait[\s\S]*operations/);
+      assert.match(await page.locator('#stories').innerText(), /External wait[\s\S]*operations[\s\S]*Jenkins #42/);
+      assert.equal(await page.locator('img').count(),0);
       for (const [kind, rgb] of [['external', 'rgb(216, 186, 255)'], ['dependency', 'rgb(138, 203, 255)']]) {
         await page.locator('#filter').selectOption({ index: 0 });
         d.Wait.phase = 'wait.' + kind;
+        d.DependsOn=['B','A'];
+        d.Wait.dependsOn = ['A'];
         await update([a, b, c, d]);
+        await page.locator('#map button').filter({ has:page.getByText('D',{exact:true}) }).click();
         const colors = await page.locator('#stories .' + kind).evaluateAll(nodes =>
           nodes.map(node => getComputedStyle(node).color));
         assert.deepEqual(colors, [rgb, rgb]);
       }
       await page.locator('#filter').selectOption({ label: 'Dependency waits' });
       assert.equal(await page.locator('#stories article').count(), 1);
+      assert.match(await page.locator('#map').innerText(),/Waiting for A[\s\S]*Depends on · B, A/);
       const unlinked = story('E');
       delete unlinked.Decision.decisionGroup;
       await update([a, b, c, d, unlinked]);
@@ -105,10 +115,116 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
       initial.Language = 'fr';
       initial.Stories = [a, { ...b, CIAction: 'verify-heads' }, { ...c, CIAction: 'verify-base-and-revision' }];
       await page.reload();
-      const french = await page.locator('#stories').innerText();
+      let french = '';
+      for (const button of await page.locator('#map button').all()) {
+        await button.click();
+        french += await page.locator('#stories').innerText();
+      }
       for (const label of ['Tête publiée', 'SHA testé', 'Base testée', 'Réconcilier les révisions', 'Vérifier les deux têtes', 'Vérifier la révision testée']) {
         assert.ok(french.includes(label), label);
       }
+      const tasks = [
+        { id:'T1', label:'Import', status:'done' },
+        { id:'T2', label:'Inspect', status:'blocked', dependsOn:['T1'] },
+        { id:'T3', label:'Publish', status:'decision', dependsOn:['T1'] },
+        { id:'T4', label:'Build', status:'running' },
+        { id:'T5', label:'Design', status:'pending' }
+      ];
+      const active = { ...a, Session:'running', Decision:null, DependsOn:['B'], Branch:'topic',
+        Worktree:'shop',PullRequest:'#73',Evidence:'file:///report.md', History:[{type:'cycle.started',revision:candidate,cycle:'001',tasks,
+          outcome:'Faster checkout',ticket:'ABC-12',branch:'old',timestamp:time,commits:[tested]},
+          {type:'phase.changed',phase:'implementation',message:'Implement cart',cycle:'001',revision:candidate,timestamp:time}] };
+      const plan = [{runId:'run',story:'B',outcome:'Inventory'}, {runId:'other',story:'B',cancelled:true}];
+      const data = { Plan:plan, Stories:[active], Subjects:{[candidate]:'Add cart',[tested]:'Prepare cart'}, Alerts:['run/A: file:///report.md','Other warning'] };
+      await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),data);
+      assert.equal(await page.locator('#map button').count(),3);
+      await page.locator('#map svg path').waitFor({state:'attached',timeout:2000});
+      assert.equal(await page.locator('#map svg path').count(),1);
+      assert.match(await page.locator('#map').innerText(),/Non commencée[\s\S]*En cours[\s\S]*Annulée/);
+      assert.equal(await page.locator('#attention').innerText(),'Other warning');
+      await page.locator('#map button').filter({hasText:'Faster checkout'}).click();
+      assert.equal(await page.locator('#story-title').innerText(),'Faster checkout');
+      assert.equal(await page.locator('#stories .node').count(),5);
+      for (const [id,label] of Object.entries({T1:'Terminée',T2:'Bloquée',T3:'En attente de décision',T4:'En cours',T5:'Non commencée'})) {
+        assert.equal(await page.locator('#stories .node').filter({has:page.getByText(id,{exact:true})}).locator('.badge').innerText(),label);
+      }
+      await page.locator('#stories svg path').first().waitFor({state:'attached',timeout:2000});
+      assert.equal(await page.locator('#stories svg path').count(),2);
+      assert.match(await page.locator('#stories').innerText(),/ABC-12[\s\S]*Bloquée[\s\S]*En attente de décision/);
+      await page.locator('#stories summary').first().click();
+      for (const value of ['file:///report.md','Add cart','Prepare cart','old, topic','shop','#73','Implement cart']) assert.ok((await page.locator('#stories').innerText()).includes(value));
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+      await page.locator('#stories summary').last().click();
+      assert.match(await page.locator('#stories ol').innerText(),/Implement cart[\s\S]*cycle.started/);
+      const formatted=await page.evaluate(t=>new Date(t).toLocaleString('fr'),time);
+      assert.ok((await page.locator('#stories dl').first().innerText()).includes(formatted));
+      await page.locator('#back').click();
+      assert.equal(await page.locator('#map button:focus').count(),1);
+      await page.locator('#map button').filter({hasText:'Inventory'}).click();
+      await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...data,Stories:[{...active,Session:'completed'}]});
+      assert.equal(await page.locator('#story-title').innerText(),'Inventory');
+      assert.match(await page.locator('#map').innerText(),/État indéterminé/);
+      await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...data,Stories:[{...active,Session:'completed',Integration:'verified'}]});
+      assert.doesNotMatch(await page.locator('#map').innerText(),/Terminée/);
+      const merged={...active,Session:'completed',RemoteSHA:candidate,Integration:'verified',History:active.History.map(e=>({...e,tasks:e.tasks?.map(task=>({...task,status:'done'}))}))};
+      await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...data,Stories:[merged]});
+      assert.match(await page.locator('#map').innerText(),/Terminée/);
+      const conflict={...merged,Integration:'pending',GitHubPulls:[1],PullRequest:'',DependsOn:['missing']};
+      const cached={...data,Stories:[conflict],Delivery:{
+        Head:candidate,Repository:'demo/example',Pulls:[{Number:1,Integration:'verified',State:'merged'}]}};
+      await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),cached);
+      assert.doesNotMatch(await page.locator('#map').innerText(),/Terminée/);
+      await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...cached,Stories:[{...conflict,LocalSHA:'unknown'}]});
+      await page.locator('#map button').filter({hasText:'Faster checkout'}).click();
+      await page.locator('#stories summary').first().click();
+      assert.equal(await page.locator('#stories h4 + p').first().innerText(),'Inconnu');
+      await page.locator('#map button').filter({has:page.getByText('missing',{exact:true})}).click();
+      assert.match(await page.locator('#stories').innerText(),/sans plan ni historique/);
+      await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...data,Stories:[{...active,Cycle:'002',Phase:'story.cancelled'}]});
+      await page.locator('#map button').filter({hasText:'Faster checkout'}).click();
+      assert.match(await page.locator('#stories').innerText(),/Annulée/);
+      assert.equal(await page.locator('#stories .node').count(),0);
+      const local={...merged,Integration:'unknown',Verdict:'PASS WITH RESERVATIONS',VerdictCycle:'001',
+        VerdictRevision:candidate,Planned:5,Completed:5,CIAction:'',PullRequest:'',History:[]};
+      const included={...local,Story:'B',Integration:'rebased',Inclusion:{Ref:'origin/main',Tip:tested,Commit:candidate,Kind:'ancestor'}};
+      const stale={...local,Story:'C',VerdictRevision:tested};
+      const denied={...included,Story:'D',Verdict:'NO GO'};
+      await update([local,included,stale,denied]);
+      assert.deepEqual(await page.locator('#metrics b').allTextContents(),['4','1','1','2']);
+      await page.locator('#filter').selectOption({label:'Prête pour intégration'});
+      assert.match(await page.locator('#map').innerText(),/Contrôles locaux terminés/);
+      assert.match(await page.locator('#stories .why').innerText(),/intégration non confirmée/);
+      await page.locator('#filter').selectOption({label:'Terminée'});
+      assert.match(await page.locator('#stories .why').innerText(),/origin\/main/);
+      await page.locator('#filter').selectOption({label:'État indéterminé'});
+      assert.match(await page.locator('#map').innerText(),/sans intégration vérifiée/);
+      assert.match(await page.locator('#map').innerText(),/Verdict négatif/);
+      await page.locator('#filter').selectOption({index:0});
+      await update([{...local,History:active.History},{...local,Story:'B',CI:'failed'}]);
+      assert.match(await page.locator('#map').innerText(),/Tâches inachevées · T2, T3, T4, T5/);
+      assert.match(await page.locator('#map').innerText(),/Vérifier la CI avant intégration/);
+      assert.equal(await page.locator('#map .ready-node').count(),0);
+      const workspace = async (changes={},stories=[included]) => {
+        await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...initial,Stories:stories,Heartbeat:new Date().toISOString(),
+          Workspace:{Target:'origin/main',Checked:true,Uncommitted:0,...changes}});
+        return page.locator('#workflow').innerText();
+      };
+      assert.match(await workspace({Uncommitted:2}),/Workflow ouvert[\s\S]*Fichiers à commiter · 2/);
+      assert.match(await workspace({Pending:['feature/test']}),/À intégrer · feature\/test/);
+      assert.match(await workspace({Checked:false}),/Vérification Git incomplète/);
+      assert.match(await workspace({},[included,local]),/Stories ouvertes · 1/);
+      await page.locator('#filter').selectOption({label:'Terminée'});
+      assert.match(await page.locator('#workflow').innerText(),/Workflow ouvert/);
+      assert.match(await workspace(),/Workflow terminé/);
+      await page.evaluate(()=>window.iaflowUpdate({...current,Delivery:{DefaultBranch:'main',Head:'abc',Repository:'demo/example',
+        Pulls:[{Number:9,Target:'main',State:'open'}]}}));
+      assert.match(await page.locator('#workflow').innerText(),/PR ouvertes.*#9/);
+      assert.match(await workspace(),/Workflow terminé/);
+      await page.evaluate(()=>{failed=true; health()});
+      assert.match(await page.locator('#workflow').innerText(),/Workflow ouvert/);
+      assert.match(await workspace(),/Workflow terminé/);
+      await page.evaluate(()=>window.iaflowUpdate({...current,Heartbeat:'2001-01-01T00:00:00Z'}));
+      assert.match(await page.locator('#workflow').innerText(),/Workflow ouvert/);
       assert.deepEqual(errors, []);
       await page.close();
     }

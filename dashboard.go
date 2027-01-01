@@ -31,7 +31,7 @@ func (c dashboardConfig) validate() error {
 
 type dashboard struct {
 	dashboardConfig
-	dir, language string
+	dir, language, defaultBranch string
 }
 
 func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
@@ -42,6 +42,7 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 	d := dashboard{language: "en", dashboardConfig: dashboardConfig{Enabled: true}}
 	if c != nil {
 		d.language = c.Project.Language
+		d.defaultBranch = c.Project.Branch
 		if c.Dashboard != nil {
 			d.dashboardConfig = *c.Dashboard
 		}
@@ -78,6 +79,9 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 		}
 		if cmd == "status --json" {
 			return json.NewEncoder(os.Stdout).Encode(s)
+		}
+		if w := s.Workspace; w != nil {
+			fmt.Printf("Workspace: checked=%t target=%s uncommitted=%d pending=%v\n", w.Checked, w.Target, w.Uncommitted, w.Pending)
 		}
 		if v := s.Delivery; v != nil {
 			fmt.Printf("%s · %s @ %s · GitHub %s\n", v.Repository, v.DefaultBranch, v.Head, v.Synced)
@@ -163,6 +167,7 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 		return dashSnapshot{}, err
 	}
 	s := dashSnapshot{Notifications: d.Notifications == nil || *d.Notifications, Stories: stories, Warnings: warnings, Generated: now, Heartbeat: mon.At, Language: d.language, RefreshSeconds: d.Refresh, HealthCheckSeconds: d.Health}
+	s.loadStoryDetails(d.dir)
 	s.Delivery, err = d.deliveryCache()
 	if err != nil {
 		s.Warnings = append(s.Warnings, "Delivery snapshot unavailable. Run dashboard sync github.")
@@ -196,6 +201,14 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 				break
 			}
 		}
+	}
+	branch := d.defaultBranch
+	if branch == "" && s.Delivery != nil {
+		branch = s.Delivery.DefaultBranch
+	}
+	s.checkInclusions(d.dir, branch)
+	if filepath.Base(filepath.Dir(d.dir)) == "iaflow" {
+		s.Workspace = inspectWorkspace(filepath.Dir(filepath.Dir(d.dir)), branch)
 	}
 	if warning := stalledWorkflow(s.Stories, d.language); warning != "" {
 		s.Warnings = append(s.Warnings, warning)
