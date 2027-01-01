@@ -65,6 +65,11 @@ func TestDashboardWorkspace(t *testing.T) {
 	git("-C", linked, "revert", "--no-edit", "HEAD~2")
 	git("update-ref", "refs/remotes/origin/main", "main")
 	check(0, "feature")
+	write(linked, "work", "unrelated replacement")
+	git("-C", linked, "add", "work")
+	git("-C", linked, "commit", "-m", "reuse reverted path")
+	git("update-ref", "refs/remotes/origin/main", "main")
+	check(0, "feature")
 	git("switch", "--detach")
 	git("commit", "--allow-empty", "-m", "detached")
 	if w := inspectWorkspace(common, "main"); !w.Checked || len(w.Pending) != 2 {

@@ -94,7 +94,9 @@ report unfinished work.
   included in the observation.
 - Local branches and detached worktree tips are compared with the
   remote-tracking default branch. Git patch equivalence accounts for
-  rebased commits. Paths restored to their common base count as pending.
+  rebased commits. Without a matching verified merged PR whose merge
+  is still on the target, changed paths must also have identical content
+  on the target. Later edits can conservatively keep a rebased topic open.
   The banner also checks for open or draft pull requests targeting the
   default branch in the GitHub cache. A stale monitor, refresh failure,
   missing target, timeout or failed scan keeps the
