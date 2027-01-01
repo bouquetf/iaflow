@@ -19,7 +19,7 @@ type dashWorkspace struct {
 	Pending     []string
 }
 
-func inspectWorkspace(common, branch string) *dashWorkspace {
+func inspectWorkspace(common, branch string, pulls ...pullSummary) *dashWorkspace {
 	w := &dashWorkspace{}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
@@ -102,8 +102,20 @@ func inspectWorkspace(common, branch string) *dashWorkspace {
 			return w
 		}
 		if n == 0 {
-			// A patch may have landed and then been reverted. Check that the
-			// paths it touched still differ from the common base.
+			// An explicitly merged PR remains integrated even when later
+			// commits edit its files. Recheck ancestry against this exact tip.
+			merged := slices.ContainsFunc(pulls, func(pr pullSummary) bool {
+				if pr.Head != sha || pr.Target != branch || pr.State != "merged" || pr.Integration != "verified" || !commitID.MatchString(pr.Merge) {
+					return false
+				}
+				_, err := git(common, "merge-base", "--is-ancestor", pr.Merge, target)
+				return err == nil
+			})
+			if merged {
+				continue
+			}
+			// Patch equivalence alone can hide a later revert. Without a PR
+			// require identical final content for every path changed by the topic.
 			base, err := git(common, "merge-base", target, sha)
 			base = strings.TrimSpace(base)
 			if err != nil || !commitID.MatchString(base) {
@@ -113,21 +125,21 @@ func inspectWorkspace(common, branch string) *dashWorkspace {
 				continue
 			}
 			files := func(to string) (string, error) {
-				return git(common, "diff", "--name-only", "--no-renames", "-z", base, to, "--")
+				return git(common, "diff", "--name-only", "--no-renames", "-z", sha, to, "--")
 			}
-			local, err := files(sha)
+			local, err := files(base)
 			if err != nil {
 				return w
 			}
-			upstream, err := files(target)
+			differences, err := files(target)
 			if err != nil {
 				return w
 			}
 			changed := map[string]bool{}
-			for _, path := range strings.Split(upstream, "\x00") {
+			for _, path := range strings.Split(differences, "\x00") {
 				changed[path] = true
 			}
-			if !slices.ContainsFunc(strings.Split(local, "\x00"), func(path string) bool { return !changed[path] }) {
+			if !slices.ContainsFunc(strings.Split(local, "\x00"), func(path string) bool { return path != "" && changed[path] }) {
 				continue
 			}
 		}

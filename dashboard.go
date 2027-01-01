@@ -208,7 +208,11 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 	}
 	s.checkInclusions(d.dir, branch)
 	if filepath.Base(filepath.Dir(d.dir)) == "iaflow" {
-		s.Workspace = inspectWorkspace(filepath.Dir(filepath.Dir(d.dir)), branch)
+		var pulls []pullSummary
+		if s.Delivery != nil {
+			pulls = s.Delivery.Pulls
+		}
+		s.Workspace = inspectWorkspace(filepath.Dir(filepath.Dir(d.dir)), branch, pulls...)
 	}
 	if warning := stalledWorkflow(s.Stories, d.language); warning != "" {
 		s.Warnings = append(s.Warnings, warning)
