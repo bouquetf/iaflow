@@ -268,3 +268,37 @@ When terminal PR CI arrives after session completion, explicitly record
 reopens the completed session. A pending question from before CI cannot
 resolve this review. A delayed request linked to a superseded CI report is
 rejected on admission without invalidating previously recorded v1 history.
+
+See [event-driven observation](dispatch.md) for the optional isolated dispatcher.
+
+## Separate follow-up work after delivery
+
+Verify the earlier integration and create the new story in the project plan.
+If the old tracking session is still running, send one object on stdin to
+`iaflow dashboard followup`. For example:
+
+```json
+{"runId":"delivery","eventId":"split-027-075","story":"027","cycle":"001","revision":"current-head","after":"latest-event-id","nextStory":"075","nextCycle":"001","actor":"Coordination","evidence":"docs/stories/075/story.md","message":"Track the additional certification separately"}
+```
+
+The same journal write completes the source session and starts the next
+story in the run on the same revision. The source must have no unanswered
+decision or pending cycle. The destination must be unused in this run.
+An identical retry is idempotent. A stale checkpoint requires reinspection.
+The command neither archives a story nor edits GitHub. Attach current
+delivery facts separately, retain prior evidence as history and reassign
+only the affected dependencies. A completed source needs only a fresh
+`cycle.started` on the new story. Older clients can replay both v1 events.
+
+## Local measurement progress
+
+An optional operator-owned `local-progress.json` beside the dashboard journal
+binds one sample file to Run, Story, Revision, Cycle and Event (the latest event).
+Set File to an absolute path, Due to the campaign deadline in Unix milliseconds
+and MaxAgeSeconds to the maximum expected sample age (1 to 3600). The sample
+file must be a regular JSON file containing a result object with count, last,
+due and done. Use Unix milliseconds for last and due. Publish atomically.
+Only the matching running story can display a newer timestamp. A wait, a
+decision or another event takes precedence. Expired samples require inspection.
+A completed measurement needs a follow-up check. This display does not append
+events, authorize work, grant approval or complete a story.

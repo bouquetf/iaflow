@@ -2,6 +2,11 @@
 
 ## 0.9.0
 
+- Document the delivery workflow, human decisions and local extension points.
+- Check story coverage before requesting a decision and surface outstanding waits.
+- Track follow-up stories separately and display local measurement progress.
+- Add an optional dispatcher for trusted plans and isolated workers.
+
 - Plan a bounded outcome with explicit scope, budget and permitted publication steps.
 - Recheck actual changes and add risk-based controls without dropping project gates.
 - Stop at missing prerequisites, increased risk and independent human decisions.

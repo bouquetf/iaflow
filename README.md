@@ -8,6 +8,8 @@ IAFlow is a Go CLI that installs a Codex workflow in a repository, tracks local 
 
 Use the [local dashboard](docs/dashboard.md) to track decisions, cycles, reviews and delivery across linked worktrees.
 
+Use the optional [dispatcher](docs/dispatch.md) to run an isolated worker for events selected by a trusted plan.
+
 ## Trace required outcomes
 
 Define each mandatory non-functional outcome in a specification under a unique

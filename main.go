@@ -120,7 +120,8 @@ const usage = `iaflow - portable development workflow
 Run at the project root
   init [--dry-run] [--skip-agents-md]   Install the bundled workflow
   check-nfr STORY TASK... --spec SPEC...  Check required coverage in Markdown
-  dashboard [status [--json]|record|report|sync github|watch|stop|rebuild]  Local workflow dashboard
+  dispatch EVENTS STATE PLAN ABSOLUTE_WORKER [ARG...]  Watch for authorized work
+  dashboard [status [--json]|record|followup|report|sync github|watch|stop|rebuild]  Local workflow dashboard
   mandate [--base SHA]  Evaluate a JSON request on stdin without executing it
   preflight [--json] [--dry-run|--apply] [--base REF] [--commit SHA] [--proof PATH]
   configure [--dry-run]     Create a project configuration with deployment disabled
@@ -145,6 +146,8 @@ func run(root *os.Root, args []string, next snapshot) error {
 	}
 	cmd := args[0]
 	switch cmd {
+	case "dispatch":
+		return dispatchCommand(args[1:])
 	case "dashboard":
 		return dashboardCommand(root, args[1:], os.Stdin)
 	case "mandate":

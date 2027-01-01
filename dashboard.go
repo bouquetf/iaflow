@@ -121,6 +121,8 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 		return d.watch()
 	case "stop":
 		return d.stop()
+	case "followup":
+		return d.followup(input)
 	case "record":
 		b, err := io.ReadAll(io.LimitReader(input, 65537))
 		if err != nil {
@@ -142,7 +144,7 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 	case "", "rebuild":
 		return dashLocked(d.dir, func() error { return d.publish(time.Now().UTC()) })
 	default:
-		return errors.New("usage: iaflow dashboard [status [--json]|report [--run ID] [--story ID]|record|sync github|watch|stop|rebuild]")
+		return errors.New("usage: iaflow dashboard [status [--json]|report [--run ID] [--story ID]|record|followup|sync github|watch|stop|rebuild]")
 	}
 	return nil
 }
@@ -173,6 +175,9 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 					x.GitHubPulls = append(x.GitHubPulls, p.Number)
 				}
 			}
+		}
+		if warning := d.localProgress(x, now); warning != "" {
+			s.Alerts = append(s.Alerts, x.RunID+"/"+x.Story+": "+warning)
 		}
 		if x.Session == "running" && x.Wait == nil && now.Sub(x.Updated) >= time.Duration(d.Idle)*time.Minute {
 			x.Session = "idle"

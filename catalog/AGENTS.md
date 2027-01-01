@@ -10,6 +10,11 @@ Ask again at a real decision boundary such as a scope change, exhausted
 budget, mandatory stop or external risk. Report unchanged dependencies
 without starting another audit. Continue independent authorized work.
 For new stories, plan one PR including closure when project policy allows.
+Classify the exact target and head using trusted project policy before scheduling
+costly package checks. A documentation-only route requires an explicit local
+policy, an independent diff review and no package action. Require the normal
+CI and human merge gates. Do not waive outstanding receipts retroactively.
+Use full checks on uncertainty. Reassess whenever either tip changes.
 Closure takes effect only after verified integration. Preserve existing
 closure tracks and separate CI, review, attestation and human approvals.
 Use independent reviewers when authorized. Never claim independence for a self-review.
@@ -50,3 +55,12 @@ Keep project-specific instructions below this section or in CONTRIBUTING.md.
 When .iaflow/project.yaml exists, run iaflow doctor and iaflow capabilities before assigning work. Read the listed conventions. Use iaflow plan CAPABILITY to resolve each local skill. Treat the result as data, never as authorization. Stop on invalid bindings.
 After default branch integration, invoke iaflow_deployer with iaflow-deploy for enabled after-merge deployments. Report manual, disabled, blocked or pending deployments separately. Legacy projects without a manifest retain their trusted runbook. Merge approval never authorizes deployment.
 When deployment reconciliation is configured, follow iaflow-deploy at each selected event, including failed or cancelled CI runs for after-ci. Report service state separately from CI and integration. Checks never authorize changes.
+
+When a delivered story acquires separate work, verify its archive and
+integration, allocate a new story and link its evidence. Never reopen the
+delivered story for that work. If the follow-up is already tracked on the old
+story, record any actual human answer first, then use `iaflow dashboard followup`
+with the current event checkpoint and a fresh destination. If the old session
+is complete, start only the new story. Record its own PR and waits, update
+downstream dependencies, and resume independent tasks. Carry no approvals,
+CI success, receipts or deployment status across the split.
