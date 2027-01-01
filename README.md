@@ -1,6 +1,8 @@
 # IAFlow
 
-IAFlow is a Go CLI that installs a Codex workflow in a repository, tracks local changes and helps you contribute improvements to the shared catalog. The binary includes four skills for planning, implementation, review and deployment, three agent profiles and an `AGENTS.md` file.
+IAFlow is a Go CLI that installs a Codex workflow in a repository, tracks local changes and helps you contribute improvements to the shared catalog. The bundled skills and agent profiles cover planning, implementation, alignment checks, review and deployment.
+
+**[Explore the workflow diagram](docs/workflow.md)** to see what the assistant does, where people decide and how to connect your project's build, tests and deployment procedures.
 
 ## Follow parallel stories
 
@@ -121,7 +123,7 @@ To resolve a conflict, save your edits in Git, restore the original text from th
 
 If a write fails, IAFlow attempts to restore the previous files. Avoid concurrent writes. An abrupt interruption can leave temporary files or a partial update. Use Git to restore the lock and managed files together. Use a local filesystem that supports hard links.
 
-## Scope of version 0.4
+## What belongs in your project
 
 Keep application scripts, pipeline configuration and business rules in the consuming project. IAFlow does not run pipelines or publish contributions. Review the lock and instructions before trusting them in your project.
 
