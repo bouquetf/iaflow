@@ -151,6 +151,9 @@ func (s *dashStory) applyEvent(e dashEvent) error {
 			return errors.New("invalid decision group")
 		}
 	}
+	if err := e.checkDetails(); err != nil {
+		return err
+	}
 	if e.Planned < 0 || e.Completed < 0 || e.Completed > e.Planned {
 		return errors.New("invalid task counts")
 	}

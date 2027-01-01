@@ -14,6 +14,140 @@ Use a stable installed binary for automatic monitoring. Run `watch` in a separat
 
 `iaflow dashboard` and `iaflow dashboard rebuild` regenerate HTML and its adjacent snapshot from local history. `status` and `status --json` replay without writing. Keep the two generated files together. Reload the page after updating IAFlow itself. Linked worktrees share the Git common directory under iaflow/dashboard. Outside Git, exclude .iaflow/dashboard from any sharing. All outputs are local and include event contents. Use short labels and relative evidence references only. Never include secrets, absolute paths or transcripts. References are inert text.
 
+## Story map
+
+The map groups stories by run. Arrows point from prerequisites to dependents.
+Each node also lists its prerequisites in text, including those hidden by a
+filter. Select a node with a click or Enter to read the outcome, current
+activity, task graph, delivery checks, metadata and timeline. Use the up
+button to return to the selected node. The decisions and alerts shortcut
+skips the map. Reports remain in their story and in CLI output.
+
+To include planned work and enrich older stories, place an optional
+`plan.json` next to the generated `index.html` and run `iaflow dashboard rebuild`.
+Use a regular JSON file up to 1 MiB. For example, with the demo run above:
+
+```json
+[
+  {"runId":"demo","story":"B","outcome":"Shoppers can save their basket"},
+  {"runId":"demo","story":"A","dependsOn":["B"],"ticket":"SHOP-7",
+   "outcome":"Returning shoppers can complete checkout without retyping an address",
+   "tasks":[
+     {"id":"model","label":"Store the address","status":"running"},
+     {"id":"form","label":"Prefill checkout","status":"pending","dependsOn":["model"]}
+   ]}
+]
+```
+
+Each run and story pair must be unique. An invalid plan produces a warning
+and leaves recorded work visible. A plan entry alone means not started
+(or cancelled with `"cancelled":true`). A reference without a plan entry
+or journal has undetermined status. Plan entries never launch sessions,
+change decisions or authorize delivery. Remove the file and rebuild to drop
+the overlay.
+
+Upgrade readers and writers before using the optional v1 event fields
+`outcome`, `ticket`, `tasks` and `commits`. Earlier clients can reject new input
+or omit details. Existing journals require no migration. Use the same
+field names in the plan or journal. For example, after the demo cycle starts:
+
+```json
+{"version":1,"eventId":"tasks-1","runId":"demo","story":"A","cycle":"001","revision":"abc1234","type":"task.updated","completed":1,"planned":2,"message":"Connecting the saved address to checkout","tasks":[{"id":"model","label":"Store the address","status":"done"},{"id":"form","label":"Prefill checkout","status":"running","dependsOn":["model"]}]}
+```
+
+- Latest recorded outcome and ticket override plan defaults. Use a short
+  business benefit and an inert external ticket ID. There is no tracker sync.
+- Supply a full task list with unique IDs, labels, optional dependencies on
+  other IDs in the list and statuses `pending`, `running`, `blocked`, `decision`
+  or `done`. The latest list in the current cycle replaces the plan default.
+  Keep absolute counts in sync. Counts alone cannot identify individual tasks.
+- `commits` accepts additional full lowercase Git SHA-1 IDs. The list includes
+  recorded full cycle and candidate revisions and observed local heads.
+  Include intermediate commits explicitly. Git resolves first lines locally
+  without fetching. Missing objects or Git support leave subjects unavailable.
+  The latest local commit requires a `localSha` observation. Commit messages
+  appear in private snapshots. Keep them free of secrets.
+- A pending decision takes precedence over waits. For `wait.dependency`
+  put the currently blocking story IDs in the wait event's `dependsOn`.
+  Otherwise a single known dependency is shown as the blocker. Include the
+  service and resumption condition in `message` for `wait.external`.
+- Use a `phase.changed` with `phase` set to `story.cancelled` for an explicit
+  cancellation. A stopped session alone stays undetermined.
+
+### Workflow completion
+
+The workflow stays open until **all** stories are complete or cancelled
+and the Git checks succeed. Finishing a session, passing local tests or
+committing on a topic branch does not finish the workflow. Keep the
+integration task open. When a human decision is required, record the
+question on the current revision. After integration verify the default
+branch, record delivery and recheck all worktrees before reporting completion.
+
+The banner uses the full story set even when a filter hides open stories.
+It shows the last observed target, uncommitted file count and branches with
+outstanding changes. The CLI exposes the Git observation under `Workspace`
+in `dashboard status --json`. A successful scan (`Checked`) can still
+report unfinished work.
+
+- Git status covers the index, tracked edits and non-ignored untracked
+  files across registered worktrees. No file names or worktree paths are
+  included in the observation.
+- Local branches and detached worktree tips are compared with the
+  remote-tracking default branch. Git patch equivalence accounts for
+  rebased commits. Paths restored to their common base count as pending.
+  The banner also checks for open or draft pull requests targeting the
+  default branch in the GitHub cache. A stale monitor, refresh failure,
+  missing target, timeout or failed scan keeps the
+  workflow open. Never discard changes to clear this warning.
+- These checks are offline. They describe the last local snapshot and
+  cannot establish the live server state. Refresh remote refs before
+  integration and use `iaflow dashboard rebuild` to refresh immediately
+  between monitor checks. A dashboard observation grants no permissions.
+
+### Reading story states
+
+The top counters and filters use the same rules as the diagram. Read the
+reason on a node or its card. The session, recorded integration, CI and
+deployment remain separate observations. A display label never closes a
+story or authorizes a merge.
+
+- Decisions and explicit waits take priority. A running session shows
+  work in progress. A completed session with a next cycle, conflicting
+  heads, unfinished tasks or a current negative verdict needs clarification.
+- **Completed** requires integration evidence. The view accepts a recorded
+  verified integration or a local Git match described below. Legacy stories
+  without an integration observation, PR or target may use an exact linked
+  PR marked verified in the cached GitHub snapshot.
+- **Ready for integration** requires a completed session, all counted tasks
+  complete, a positive verdict on that cycle and revision, no recorded CI
+  issue and no confirmed merge. Local readiness can include reservations.
+  Publication, remote CI and human approval remain separate.
+- **Undetermined** explains missing or conflicting observations. Check the
+  indicated revision, task, verdict or CI result before updating the journal.
+
+The offline Git check inspects up to 5,000 commits reachable from the local
+`origin/<default branch>` ref using the project setting or cached GitHub
+default. It never fetches. The card identifies the observed tip. A missing
+ref, ambiguous abbreviation, timeout or shallow history can leave the result
+unconfirmed. The session start alone and the cycle base cannot establish
+delivery. A changed candidate or recorded merge can match an ancestor.
+An older open PR needs a matching merged PR in the cache. For a merge
+replaced by linear history the recorded merge and cached PR must agree,
+the PR head must be present and both complete Git trees must match.
+
+For manually compared components combined into one commit, a local plan
+entry can include `component` with `cycle`, full `source` and `commit` IDs
+and an inline `evidence` description of the comparison. This only applies
+to a matching run, story, cycle and candidate with unknown integration.
+The commits must share a parent. The source must only add files and the
+combined commit must retain them. If their contents changed, review each
+diff and provide `reviewedChanges` mapping each changed source path to its
+Git numstat totals, for example `{"view.html":"41/5"}` for 41 insertions
+and 5 deletions. The counts check consistency with that manual comparison.
+They cannot establish semantic equivalence. Remove the entry and rebuild
+to drop the local attribution without changing historical events.
+
+
 ## Configuration
 
 Existing manifests work unchanged. The coordinator can record events without a manifest. Automatic launch requires explicit configuration. Add this optional top-level section to .iaflow/project.yaml with IAFlow versions that support it.
