@@ -9,7 +9,7 @@ Your CI provider runs the pipeline configured in your repository.
 ## Who does what
 
 Read down the diagram for a story delivered through a pull request.
-**Blue rectangles** show agent work, **amber diamonds** show human decisions,
+**Blue rectangles** show agent work, **amber nodes** show human participation,
 **green rounded boxes** show tool results and **dashed arrows** connect project
 extensions. Each approval covers only the named action. A declined or deferred
 action stays paused. Independent work can continue.
@@ -27,12 +27,12 @@ flowchart TD
     A["Agents · Check coverage and prepare the reading pack"]
     G["Coordinator · Report gaps and required corrections"]
     V{"Requester · Accept coverage assessment?"}
-    T("Verify independent receipt if required")
+    T("If required, verify receipt and check promotion eligibility")
     F{"Human · Finalize review"}
     M{"Human · Authorize merge"}
     J["Coordinator · Verify integration before closure"]
     D["Agent · Prepare deployment if enabled"]
-    Y{"Human · Authorize deployment to target"}
+    Y{"Human · Approve revision and environment"}
     Z("Run project rollout and verify service checks")
 
     H --> P --> S -->|Agreed| B --> R
@@ -83,7 +83,8 @@ flowchart TD
 4. **Before merge**, the requester decides whether the assessment covers the
    agreed story. A required independent attestation must come from an
    authorized reviewer through a separate trusted channel. The coordinator
-   verifies it before asking to finalize review. Neither a comment nor a
+   verifies it and checks promotion eligibility without changing anything.
+   Failure at either step blocks finalization. Neither a comment nor a
    dashboard entry supplies that receipt.
 5. **After integration**, verify the delivered change on the default branch.
    A story can include closure in the same PR where policy allows. Closure
@@ -154,11 +155,13 @@ the JSON must stop on a nonzero exit.
 Deployment starts disabled in a generated manifest. With `manual`, wait
 for a separate request. With `after-merge`, prepare the deployment plan
 after verified integration. Both require explicit authorization for the
-named environment. Without a manifest, follow an existing trusted runbook
+exact revision and named environment. Without a manifest, follow an existing trusted runbook
 or report the missing procedure. Rollback needs a separate mandate.
 
-Optional read-only reconciliation can run after terminal CI, including
-failure or cancellation, and after verified integration. Compare the running
+If you enable read-only reconciliation, run the selected checks at every
+configured event, even with manual deployment. Choose terminal CI (including
+failure or cancellation), verified integration or both. Use `ensure-running`
+for availability and readiness. With `ensure-current`, compare the running
 artifact with the remote default branch tip, even when testing a PR.
 Report service health, CI, integration and rollout separately. A failed
 probe never authorizes a restart. See the [manifest example](../README.md#project-capabilities)
