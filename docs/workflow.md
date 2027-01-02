@@ -1,6 +1,6 @@
 # From a request to a verified delivery
 
-This guide describes the IAFlow 0.9.0 source tree. Run `iaflow version` and
+This guide describes the IAFlow 0.10.0 source tree. Run `iaflow version` and
 `iaflow doctor` in your project before using the examples. The CLI installs
 instructions, checks project configuration and records progress. A coding
 assistant follows those instructions and invokes the tools your project provides.
