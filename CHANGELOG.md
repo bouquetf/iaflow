@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.11.0
+
+- Check mission outcomes with `iaflow dashboard complete`. A planning
+  session can finish while implementation remains pending. Partial results
+  identify the remaining work, its owner and the condition for resuming.
+- Track progress with stable task IDs. When the scope changes, explain
+  which completed tasks still apply or reopen them for verification.
+- Preview tracking gaps with `iaflow dashboard reconcile`. See the event
+  behind each discrepancy and the next step. Separately authorized
+  corrections can adjust displayed counts or link a dependency across
+  runs. They preserve the original journal and can be reversed.
+- Filter the dashboard by agent actions, human decisions and waits.
+  Outstanding questions remain visible across filters. Inspect unfinished
+  tasks, conflicting revisions and outstanding checks after a merge.
+- Verify squash merges against Git and cached pull request evidence.
+  Link historical sessions to local work or follow-ups in the private
+  plan. New observations invalidate outdated labels.
+- Run checkout and Go setup on Node.js 24 in GitHub Actions.
+
+Upgrade the CLI and dashboard monitors together. Stop older monitors,
+preview `iaflow update --dry-run`, review the changes, then run
+`iaflow update` and `iaflow doctor`. Rebuild the dashboard, restart
+monitoring and reload the page. Check `iaflow dashboard capabilities`
+on every client before using checked missions, task inventories or
+correction writes. Older readers ignore the separate correction journal.
+Keep both journals together. Existing v1 events need no migration.
+
 ## 0.10.0
 
 - Explore story dependencies, outcomes, task graphs, status explanations,
