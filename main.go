@@ -121,7 +121,8 @@ Run at the project root
   init [--dry-run] [--skip-agents-md]   Install the bundled workflow
   check-nfr STORY TASK... --spec SPEC...  Check required coverage in Markdown
   dispatch EVENTS STATE PLAN ABSOLUTE_WORKER [ARG...]  Watch for authorized work
-  dashboard [status [--json]|record|followup|report|sync github|watch|stop|rebuild]  Local workflow dashboard
+  dashboard [capabilities|status [--json]|record|complete|followup|report|sync github|watch|stop|rebuild]  Local workflow dashboard
+  dashboard complete  Check a session.completed JSON event with result.after on stdin
   mandate [--base SHA]  Evaluate a JSON request on stdin without executing it
   preflight [--json] [--dry-run|--apply] [--base REF] [--commit SHA] [--proof PATH]
   configure [--dry-run]     Create a project configuration with deployment disabled

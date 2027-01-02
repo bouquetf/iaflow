@@ -6,6 +6,20 @@ instructions, checks project configuration and records progress. A coding
 assistant follows those instructions and invokes the tools your project provides.
 Your CI provider runs the pipeline configured in your repository.
 
+## Ending a mission
+
+Agree on the mission type, scope and expected result before launch. Check
+that all clients sharing the journal support checked missions before using
+the [checked completion protocol](dashboard.md#checked-missions). Keep
+older clients on legacy cycles until the upgrade is coordinated.
+
+For example, a planning mission can finish with an approved draft while
+implementation remains pending. Record the draft as evidence of the plan.
+Leave implementation, review and delivery on their own tracks. For a
+partial result record the remaining work, owner and condition for resuming.
+After a rejected write, reread the current checkpoint and resolve conflicts
+before retrying. Never erase the journal to repair a failed transition.
+
 ## Who does what
 
 Read down the diagram for a story delivered through a pull request.

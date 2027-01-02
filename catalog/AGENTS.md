@@ -33,6 +33,17 @@ when known. Relay the printed local path. Reuse those identifiers with fresh
 event IDs for phase.changed (phase), task.updated (completed and planned),
 validation.recorded (verdict and evidence), delivery.updated (pullRequest, ci, targetBranch,
 integration, mergeCommit, release, environment, deployment) and session.completed, session.stopped or session.failed.
+Before opting into checked missions, verify every journal client supports
+`iaflow dashboard capabilities` with checkedMissionV1 true. Otherwise keep
+legacy cycles on the existing protocol. On a new checked cycle, include
+mission with type, scope and expected. Use `iaflow dashboard complete` for
+session.completed with evidence and result including status, after (the
+latest story event ID), completed and planned. Use taskFree for explicit
+0/0 only. For unfinished work include remaining, owner and resume. Bind
+transfers and replacements to an exact destination mission start. Supply
+result and nextMission together on checked followup. Refresh status after
+a stale checkpoint. Never downgrade a checked cycle or infer delivery,
+approval or story closure from mission completion.
 For decision.requested include decisionId, question and options. Record only
 the actual conversational reply as decision.recorded with matching decisionId,
 causationId equal to the request eventId, option and optional nextCycle.

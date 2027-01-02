@@ -74,14 +74,48 @@ func (s dashStory) writeReviewStatus(w io.Writer) {
 	}
 }
 
+func (s dashStory) writeMission(w io.Writer) {
+	if s.BalanceWarning != "" {
+		fmt.Fprintf(w, "    Balance warning %q\n", s.BalanceWarning)
+	}
+	if m := s.Mission; m != nil {
+		fmt.Fprintf(w, "    Mission %q / scope %q / expected %q\n", m.Type, m.Scope, m.Expected)
+	}
+	r := s.Result
+	if r == nil {
+		return
+	}
+	// A later delivery or review can carry unrelated evidence.
+	var evidence string
+	for _, e := range s.History {
+		if e.Result != nil && e.Cycle == s.Cycle && e.Revision == s.Revision {
+			evidence = e.Evidence
+		}
+	}
+	fmt.Fprintf(w, "    Mission result %q / after %q / evidence %q\n", r.Status, r.After, observed(evidence))
+	if r.Remaining != "" || r.Owner != "" || r.Resume != "" {
+		fmt.Fprintf(w, "    Remaining %q / owner %q / resume %q\n", r.Remaining, r.Owner, r.Resume)
+	}
+	if d := r.Destination; d != nil {
+		fmt.Fprintf(w, "    Destination %q / story %q / cycle %q / revision %q / start %q\n", d.RunID, d.Story, d.Cycle, d.Revision, d.Start)
+	}
+}
+
 // Indented Markdown code blocks and quoted values keep event data inert.
 func (s dashStory) writeReport(w io.Writer) {
 	fmt.Fprintf(w, "\n## Story summary\n\n    Run %q / story %q / cycle %q / revision %q\n", s.RunID, s.Story, s.Cycle, s.Revision)
-	fmt.Fprintf(w, "    Session %q / phase %q / tasks %d of %d / integration %q / deployment %q\n", s.Session, s.Phase, s.Completed, s.Planned, s.Integration, s.Deployment)
+	balance := fmt.Sprintf("%d of %d", s.Completed, s.Planned)
+	if s.Result != nil && s.Result.TaskFree {
+		balance += " (task-free)"
+	} else if s.BalanceWarning != "" && s.Planned == 0 {
+		balance = "unknown"
+	}
+	fmt.Fprintf(w, "    Session %q / phase %q / tasks %s / integration %q / deployment %q\n", s.Session, s.Phase, balance, s.Integration, s.Deployment)
 	s.writeReviewStatus(w)
 	if wait := s.Wait; wait != nil {
 		fmt.Fprintf(w, "    Waiting %q / owner %q / resume %q\n", wait.Phase, wait.Actor, wait.Message)
 	}
+	s.writeMission(w)
 	for _, section := range []struct{ kind, title string }{
 		{"task.updated", "Task receipts"},
 		{"validation.recorded", "Validation summary"},

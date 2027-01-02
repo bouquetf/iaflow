@@ -336,6 +336,57 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
       assert.match(await workspace({},[finished,destination],transferPlan),/Stories ouvertes · 1/);
       assert.equal(await page.locator('#map .transferred-node').count(),1);
       assert.match(await workspace({},[confirmed,destination],transferPlan),/Workflow terminé/);
+      const Mission={type:'planning',scope:'Cart <img src=x>',expected:'Plan v2'};
+      const Result={status:'completed',after:'progress',completed:0,planned:0,taskFree:true};
+      const start={...end,type:'cycle.started',eventId:'progress',mission:Mission,outcome:'Faster checkout'};
+      const planned={...finished,Mission,Result,Completed:0,Planned:0,Evidence:'',History:[
+        start,{...end,result:Result,evidence:'plan.md'},{...end,type:'delivery.updated',eventId:'later',evidence:'later.md'}]};
+      assert.match(await workspace({},[planned]),/Workflow ouvert/);
+      assert.equal(await page.locator('#map .ready-node, #map .done-node').count(),0);
+      assert.equal(await page.locator('#story-title').innerText(),'Faster checkout');
+      const card=page.locator('#stories');
+      for (const value of ['planning','Cart <img src=x>','Plan v2','completed','progress','0 / 0','Sans tâche','plan.md'])
+        assert.ok((await card.innerText()).includes(value),value);
+      assert.doesNotMatch(await card.innerText(),/Justificatif absent|later\.md/);
+      assert.equal(await page.locator('img').count(),0);
+      const counted={...finished,Mission,Result:{status:'completed',after:'progress',completed:5,planned:5}};
+      assert.match(await workspace({},[counted]),/Workflow ouvert/);
+      assert.equal(await page.locator('#map .ended-node').count(),1);
+      const partial={...confirmed,Mission,Completed:1,Planned:2,Result:{status:'partial',after:'progress',
+        completed:1,planned:2,remaining:'Inspect cart',owner:'Ops',resume:'CI passes'}};
+      partial.History=[start,{...end,result:partial.Result,evidence:'draft.md'}];
+      await workspace({},[partial]);
+      assert.match(await card.innerText(),/partial[\s\S]*Inspect cart[\s\S]*Ops[\s\S]*CI passes/);
+      assert.equal(await page.locator('#map .incomplete-node').count(),0);
+      const target={...link,cycle:'001',revision:tested};
+      const activeTarget={...destination,Revision:tested};
+      for (const status of ['partial','suspended','transferred','cancelled','failed','superseded']) {
+        const result={...partial.Result,status,completed:2};
+        if (['transferred','superseded'].includes(status)) result.destination=target;
+        const closed={...partial,Completed:2,Result:result,History:[start,{...end,result,evidence:'draft.md'}]};
+        assert.match(await workspace({},[closed]),/Workflow ouvert/);
+        assert.equal(await page.locator('#map .integrated-node, #map .ready-node, #map .done-node').count(),0);
+        assert.ok((await card.innerText()).includes(status));
+      }
+      await workspace({},[{...partial,Decision:a.Decision},{...partial,Story:'W',Wait:d.Wait}]);
+      assert.deepEqual(await page.locator('#metrics b').allTextContents(),['0','1','0','1']);
+      const handoff={...partial,Result:{...partial.Result,status:'transferred',destination:target}};
+      handoff.History=[start,{...end,result:handoff.Result,evidence:'draft.md'}];
+      assert.match(await workspace({},[{...partial,Phase:'story.cancelled',Result:{...partial.Result,status:'cancelled'}}]),/Workflow terminé/);
+      await workspace({},[handoff,destination]);
+      assert.equal(await page.locator('#map .transferred-node').count(),0);
+      assert.match(await workspace({},[handoff,activeTarget]),/Workflow ouvert/);
+      await page.locator('#map .transferred-node').press('Enter',{timeout:2000});
+      assert.ok((await card.innerText()).includes(tested));
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+      await page.getByRole('button',{name:/Voir la reprise/}).press('Enter',{timeout:2000});
+      assert.equal(await page.locator('#story-title:focus').count(),1);
+      assert.match(await card.innerText(),/next \/ B/);
+      await workspace({},[handoff,{...destination,History:[{...next.History[0],revision:candidate}]}]);
+      assert.equal(await page.locator('#map .transferred-node').count(),0);
+      await workspace({},[{...included,BalanceWarning:'Ambiguous legacy closure'}]);
+      assert.match(await card.innerText(),/Ambiguous legacy closure/);
+      assert.equal(await page.locator('#attention').innerText(),'');
       await workspace({},[included,local]);
       await page.locator('#filter').selectOption({label:'Terminée'});
       assert.match(await page.locator('#workflow').innerText(),/Workflow ouvert/);

@@ -121,6 +121,7 @@ const duration = ms => {
   return minutes < 60 ? minutes+' min' : Math.floor(minutes/60)+' h '+(minutes%60)+' min';
 };
 const missing = t('Missing evidence','Justificatif absent');
+const missionResult = t('Mission result','Résultat de la mission');
 const interrupted = s => ['failed','launch failed','stopped'].includes(s.Session);
 const states = {
   pending:t('Not started','Non commencée'), running:t('In progress','En cours'),
@@ -174,6 +175,7 @@ function explain(s,showTracking=true) {
       s.Wait.message || s.Wait.actor || t('Reason not recorded','Motif non renseigné');
     return [s.Wait.phase==='wait.external'?'external':'dependency',reason];
   }
+  const openMission=s.Result && s.Result.status!=='completed';
   if (s.Phase==='story.cancelled' || s.Cancelled) return ['cancelled',s.Message||t('Cancellation recorded','Annulation consignée')];
   if (s.PlanOnly) return ['pending',t('Planned, no session yet','Planifiée, aucune session lancée')];
   if (s.Untracked) return unknown(t('No plan or history for this dependency','Aucun plan ni historique pour cette dépendance'));
@@ -186,16 +188,17 @@ function explain(s,showTracking=true) {
     return ['heads',t('Compare local and published revisions with the candidate','Comparer les révisions locale et publiée au candidat')];
   const verifiedPR=s.Inclusion?.Kind==='verified-pr'
     ? 'PR #'+String(s.PullRequest).replace(/^#/,'')+' · '+s.Inclusion.Ref+' @ '+s.Inclusion.Commit.slice(0,8) : '';
-  if (s.Planned && (s.Completed||0)!==s.Planned)
+  if (!openMission && s.Planned && (s.Completed||0)!==s.Planned)
     return ['incomplete',(s.Completed||0)+'/'+s.Planned+' · '+t('Check the final task count','Vérifier le décompte final des tâches')+
       (verifiedPR?' · '+states.integrated+' · '+verifiedPR:'')];
   const unfinished=s.Tasks?.filter(task=>task.status!=='done');
-  if (unfinished?.length) return ['incomplete',t('Unfinished tasks','Tâches inachevées')+' · '+unfinished.map(task=>task.id).join(', ')];
+  if (!openMission && unfinished?.length) return ['incomplete',t('Unfinished tasks','Tâches inachevées')+' · '+unfinished.map(task=>task.id).join(', ')];
   const validated=s.VerdictRevision===s.Revision && s.VerdictCycle===s.Cycle;
   if (validated && s.Verdict==='NO GO') return ['negative',t('Review findings on this candidate','Consulter les constats sur ce candidat')];
   if (needsCICheck(s))
     return ['ci',t('Check CI','Vérifier la CI')+' · '+(s.CIAction||s.CI)];
   if (showTracking && s.Destination) return ['transferred',s.Destination.RunID+' / '+s.Destination.Story];
+  if (openMission) return ['ended',[missionResult,s.Result.status,s.Result.remaining].filter(Boolean).join(' · ')];
   if (verifiedPR) return ['integrated',verifiedPR];
   if (s.Inclusion) {
     const i=s.Inclusion;
@@ -224,6 +227,7 @@ function explain(s,showTracking=true) {
     const observation=s.Integration==='merged'?t('Merge recorded','Fusion consignée'):s.Integration;
     return ['integration',[observation,s.PullRequest,t('Verify inclusion on the target branch','Vérifier la présence sur la branche cible')].filter(Boolean).join(' · ')];
   }
+  if (s.Result?.taskFree) return ['ended',t('Task-free mission, integration unconfirmed','Mission sans tâche, intégration non confirmée')];
   if (!s.Planned) return unknown(t('No integration proof or task counts','Intégration non vérifiée et nombre de tâches inconnu'));
   if (s.Completed===s.Planned) {
     const reason=validated && ['GO','PASS WITH RESERVATIONS'].includes(s.Verdict)
@@ -257,6 +261,7 @@ function projectStories(snapshot) {
     const commits=new Set(p?.commits);
     const branches=new Set();
     for (const e of s.History||[]) {
+      if (s.Result && e.result && e.cycle===s.Cycle && e.revision===s.Revision) s.ClosureEvidence=e.evidence;
       if (e.cycle===s.Cycle && e.revision===s.Revision && ['cycle.started','phase.changed','task.updated'].includes(e.type) && e.message) s.Activity=e.message;
       if (e.outcome) s.Outcome=e.outcome;
       if (e.ticket) s.Ticket=e.ticket;
@@ -292,6 +297,15 @@ function projectStories(snapshot) {
   }
   for (const s of stories) {
     if (s.Session!=='completed' || s.NextCycle || s.Review || s.Decision || s.Wait) continue;
+    if (s.Result) {
+      const d=s.Result.destination;
+      if (!d) continue;
+      const match=starts.get(JSON.stringify([d.runId,d.start]));
+      if (match && match.dest!==s && match.dest.Story===d.story &&
+          match.dest.Cycle===d.cycle && match.dest.Revision===d.revision &&
+          match.e.cycle===d.cycle && match.e.revision===d.revision) s.Destination=match.dest;
+      continue;
+    }
     const last=s.History?.at(-1);
     if (!last?.eventId || last.cycle!==s.Cycle || last.revision!==s.Revision) continue;
     const tr=s.Transfer;
@@ -590,6 +604,18 @@ function deliveryPanel(opened) {
   if (other.length) add(history,'p',t('Tags without a release in this snapshot','Tags sans release dans cet instantané')+' · '+other.join(', '));
   add(history,'small',t('Last 20 updated PRs, 20 releases and 100 tags. Refresh with ','20 dernières PR mises à jour, 20 releases et 100 tags. Actualiser avec ')+'iaflow dashboard sync github');
 }
+function showMission(box,s) {
+  if (s.BalanceWarning) add(box,'p',s.BalanceWarning,'warn');
+  const m=s.Mission, r=s.Result;
+  if (m) fields(box,[['Mission',m.type],[t('Scope','Périmètre'),m.scope],[t('Expected result','Résultat attendu'),m.expected]]);
+  if (!r) return;
+  fields(box,[[missionResult,r.status],[t('After','Après'),r.after],
+    [t('Closure evidence','Justificatif de clôture'),s.ClosureEvidence||missing],
+    [t('Remaining work','Travail restant'),r.remaining],[t('Owner','Responsable'),r.owner],
+    [t('Resume when','Condition de reprise'),r.resume]].filter(pair=>pair[1]));
+  const d=r.destination;
+  if (d) add(box,'p',['Destination',d.runId+' / '+d.story,'Cycle '+d.cycle,d.revision,d.start].join(' · '));
+}
 function card(parent,s,opened) {
   const box = add(parent,'article');
   const top = add(box,'div','','row');
@@ -648,11 +674,12 @@ function card(parent,s,opened) {
   if (activity && activity!==s.Reason && activity!==s.Wait?.message) add(box,'div',activity);
   if (s.NextCycle) add(box,'p',t('Next cycle','Cycle suivant')+' · '+s.NextCycle);
   if (s.DependsOn?.length) add(box,'p',t('Depends on','Dépend de')+' · '+s.DependsOn.join(', '));
+  showMission(box,s);
   if (s.Review?.Status==='reported') reviewPanel(box,s);
   showTasks(box,s);
   const verdict = [s.Verdict,s.VerdictAt && date(s.VerdictAt),s.VerdictCycle && 'Cycle '+s.VerdictCycle,s.VerdictRevision!==s.Revision && s.VerdictRevision,s.VerdictEvidence].filter(Boolean);
   fields(box,[
-    [t('Tasks','Tâches'),s.Planned ? s.Completed+' / '+s.Planned : '—'],
+    [t('Tasks','Tâches'),s.Result?.taskFree ? t('Task-free','Sans tâche')+' · 0 / 0' : s.Planned ? s.Completed+' / '+s.Planned : '—'],
     [t('Last verdict','Dernier verdict'),verdict.join(' · ')],
     [t('Last update','Mise à jour'),date(s.Updated)],
     ['CI',s.CI],[t('Recorded integration','Intégration consignée'),s.Integration],[t('Deployment','Déploiement'),s.Deployment]
@@ -690,9 +717,10 @@ function card(parent,s,opened) {
   const meta = detail('context',t('Metadata','Métadonnées')+(s.Branch?' · '+s.Branch:''));
   const elapsed = add(meta.firstChild,'span',' · '+duration((s.Session==='running'?Date.now():Date.parse(s.Updated))-Date.parse(s.Started)));
   if (s.Session==='running') elapsed.dataset.started=s.Started;
-  if (!s.Evidence) add(meta.firstChild,'span',' · '+missing);
+  const evidence=s.Evidence||s.ClosureEvidence;
+  if (!evidence) add(meta.firstChild,'span',' · '+missing);
   fields(meta,[['Worktree',s.Worktree],[t('Branches','Branches'),s.Branches.join(', ')],['Base',s.Base],
-    [t('Revision','Révision'),s.Revision],[t('Evidence','Justificatif'),s.Evidence||missing]]);
+    [t('Revision','Révision'),s.Revision],[t('Evidence','Justificatif'),evidence||missing]]);
   const last=s.LocalSHA;
   add(meta,'h4',t('Latest local commit','Dernier commit local'));
   add(meta,'p',/^[a-f0-9]{40}$/.test(last)?commitLine(last):unknown);
@@ -705,6 +733,8 @@ function card(parent,s,opened) {
     add(item,'time',date(e.timestamp)+' · '+e.cycle);
     add(item,'div',[e.type,e.actor,e.phase,e.planned && (e.completed||0)+' / '+e.planned,e.verdict,e.option,e.question,e.pullRequest,e.localSha,e.remoteSha,e.ci,e.targetBranch,e.integration,e.mergeCommit,e.release,e.environment,e.deployment].filter(Boolean).join(' · '));
     add(item,'p',[e.message,e.outcome,e.ticket,e.evidence,e.revision].filter(Boolean).join(' · '));
+    if (e.mission) add(item,'p',[e.mission.type,e.mission.scope,e.mission.expected].join(' · '));
+    if (e.result) add(item,'p',[missionResult,e.result.status,e.result.completed+' / '+e.result.planned].join(' · '));
     for (const task of e.tasks||[]) add(item,'p',[task.id,task.label,states[task.status]].join(' · '));
   }
 }

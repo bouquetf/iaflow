@@ -12,6 +12,8 @@ import (
 // Move tracking only. Delivery facts, approvals and reviews stay in their original history.
 type followupRequest struct {
 	RunID, EventID, Story, Cycle, Revision, After, NextStory, NextCycle, Evidence, Actor, Message string
+	Result                                                                                        *dashResult
+	NextMission                                                                                   *dashMission
 }
 
 func (d dashboard) followup(input io.Reader) error {
@@ -35,6 +37,13 @@ func (d dashboard) followup(input io.Reader) error {
 	}
 	closeEvent := dashEvent{Version: 1, Type: "session.completed", EventID: x.EventID, RunID: x.RunID, Story: x.Story, Cycle: x.Cycle, Revision: x.Revision, Actor: x.Actor, Evidence: x.Evidence, CausationID: x.After, Message: x.Message + " -> #" + x.NextStory + " (" + x.NextCycle + ")"}
 	start := dashEvent{Version: 1, Type: "cycle.started", EventID: x.EventID + "/followup", RunID: x.RunID, Story: x.NextStory, Cycle: x.NextCycle, Revision: x.Revision, Actor: x.Actor, Evidence: x.Evidence, CausationID: x.EventID, Message: "#" + x.Story + " -> " + x.Message}
+	if x.Result != nil || x.NextMission != nil {
+		if x.Result == nil || x.NextMission == nil || x.Result.Status != "transferred" ||
+			x.Result.After != x.After || x.Result.Destination == nil || !x.Result.Destination.matches(start) {
+			return errors.New("checked follow-up requires a transferred result matching after and the new mission start")
+		}
+		closeEvent.Result, start.Mission = x.Result, x.NextMission
+	}
 	return dashLocked(d.dir, func() error {
 		err := dashAppendPair(d.dir, closeEvent, &start, func(all []dashEvent) error {
 			previous := all[:len(all)-2]
