@@ -51,6 +51,12 @@ and cancelled tasks. On a candidate change include the compared inventory
 and justify each retained done task. Otherwise active work reopens.
 Keep planning and documentary closure in separate missions. Never use
 private plan entries or a previous approval to mark inventory work done.
+With a compatible reader run `iaflow dashboard reconcile` at start, resume,
+candidate change, terminal CI, integration and before closure or handoff.
+Investigate gaps and preserve outstanding human decisions. Require
+reconciliationV1 on all journal clients and separate human authority for
+each exact correction or compensation. Refresh stale previews. Never treat
+a display correction as evidence of completion, delivery or approval.
 For decision.requested include decisionId, question and options. Record only
 the actual conversational reply as decision.recorded with matching decisionId,
 causationId equal to the request eventId, option and optional nextCycle.

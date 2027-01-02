@@ -49,10 +49,10 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 	}
 	cmd := strings.Join(args, " ")
 	if cmd == "capabilities" {
-		return json.NewEncoder(os.Stdout).Encode(map[string]bool{"checkedMissionV1": d.Enabled, "taskInventoryV1": d.Enabled})
+		return json.NewEncoder(os.Stdout).Encode(map[string]bool{"checkedMissionV1": d.Enabled, "taskInventoryV1": d.Enabled, "reconciliationV1": d.Enabled})
 	}
 	if !d.Enabled && cmd != "stop" {
-		if cmd == "complete" {
+		if cmd == "complete" || strings.HasPrefix(cmd, "reconcile") {
 			return errors.New("dashboard disabled; no result recorded")
 		}
 		if cmd == "status --json" {
@@ -78,6 +78,13 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 		return d.report(args[1:], os.Stdout)
 	}
 	switch cmd {
+	case "reconcile":
+		return d.previewReconciliation(os.Stdout)
+	case "reconcile --apply":
+		if err := d.applyCorrection(input); err != nil {
+			return err
+		}
+		return dashLocked(d.dir, func() error { return d.publish(time.Now().UTC()) })
 	case "status", "status --json":
 		s, err := d.snapshot(time.Now().UTC())
 		if err != nil {
@@ -183,7 +190,7 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 	case "", "rebuild":
 		return dashLocked(d.dir, func() error { return d.publish(time.Now().UTC()) })
 	default:
-		return errors.New("usage: iaflow dashboard [capabilities|status [--json]|report [--run ID] [--story ID]|record|complete|followup|sync github|watch|stop|rebuild]")
+		return errors.New("usage: iaflow dashboard [capabilities|status [--json]|reconcile [--apply]|report [--run ID] [--story ID]|record|complete|followup|sync github|watch|stop|rebuild]")
 	}
 	return nil
 }
@@ -197,11 +204,20 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 	if err != nil {
 		return dashSnapshot{}, err
 	}
+	summary, err := d.reconcile(stories)
+	if err != nil {
+		// A damaged correction log must not hide live decisions or cause
+		// normal journal writes to fail after commit.
+		warnings = append(warnings, "Corrections unavailable. Showing original journal observations.")
+		summary = reconcileStories(stories, nil)
+		summary.Proposals = nil
+	}
 	mon, err := d.monitor()
 	if err != nil {
 		return dashSnapshot{}, err
 	}
 	s := dashSnapshot{Notifications: d.Notifications == nil || *d.Notifications, Stories: stories, Warnings: warnings, Generated: now, Heartbeat: mon.At, Language: d.language, RefreshSeconds: d.Refresh, HealthCheckSeconds: d.Health}
+	s.Reconciliation = &summary
 	s.loadStoryDetails(d.dir)
 	s.Delivery, err = d.deliveryCache()
 	if err != nil {

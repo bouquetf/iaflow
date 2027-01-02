@@ -33,6 +33,12 @@ func (d dashboard) report(args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	// Resolve links before filtering. Only aggregate counts and the period
+	// span the journal when a report is scoped to one story.
+	summary, err := d.reconcile(stories)
+	if err != nil {
+		return err
+	}
 	var body strings.Builder
 	for _, s := range stories {
 		if run := filters["--run"]; run != "" && run != s.RunID {
@@ -50,6 +56,11 @@ func (d dashboard) report(args []string, out io.Writer) error {
 	if len(warnings) > 0 {
 		header += "\nWarning: the dashboard journal contains interrupted records. Check dashboard status.\n"
 	}
+	header += fmt.Sprintf("\n## Reconciliation across all journal stories\n\n"+
+		"    Period %s to %s\n    Stories %d / session closures %d / justified partial outcomes %d\n"+
+		"    Current unresolved gaps %d / legacy balance recurrences %d\n",
+		summary.From.UTC().Format(time.RFC3339Nano), summary.To.UTC().Format(time.RFC3339Nano),
+		summary.Stories, summary.Closures, summary.Partial, summary.Gaps, summary.Recurrences)
 	_, err = io.WriteString(out, header+body.String())
 	return err
 }
@@ -101,6 +112,26 @@ func (s dashStory) writeMission(w io.Writer) {
 	}
 }
 
+func (s dashStory) writeReconciliation(w io.Writer) {
+	for _, id := range s.reconciliationDependencies() {
+		fmt.Fprintf(w, "    Dependency %q", id)
+		if link, ok := s.LinkedDependencies[id]; ok {
+			fmt.Fprintf(w, " / run %q / story %q / cycle %q / revision %q", link.RunID, link.Story, link.Cycle, link.Revision)
+		}
+		fmt.Fprintln(w)
+	}
+	for _, id := range s.Corrections {
+		fmt.Fprintf(w, "    Active correction %q\n", id)
+	}
+	for _, gap := range s.Gaps {
+		fmt.Fprintf(w, "    Gap %q / class %q / owner %q / evidence %q / next %q", gap.Code, gap.Class, gap.Owner, gap.Evidence, gap.Next)
+		if gap.Dependency != "" {
+			fmt.Fprintf(w, " / dependency %q", gap.Dependency)
+		}
+		fmt.Fprintln(w)
+	}
+}
+
 func (s dashStory) writeInventory(w io.Writer) {
 	if s.Inventory == nil {
 		return
@@ -141,6 +172,7 @@ func (s dashStory) writeReport(w io.Writer) {
 		fmt.Fprintf(w, "    Waiting %q / owner %q / resume %q\n", wait.Phase, wait.Actor, wait.Message)
 	}
 	s.writeMission(w)
+	s.writeReconciliation(w)
 	s.writeInventory(w)
 	for _, section := range []struct{ kind, title string }{
 		{"task.updated", "Task receipts"},

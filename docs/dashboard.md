@@ -346,6 +346,68 @@ Replacing the candidate invalidates those questions. Progress never
 restores approvals or CI. Use distinct missions for implementation,
 planning and documentary closure.
 
+## Reconciling journal gaps
+
+Run `iaflow dashboard reconcile` from the project root. This read-only
+preview replays recorded events and corrections without starting jobs,
+consulting private plans, syncing GitHub or rebuilding the dashboard.
+It returns JSON with `Stories`, `Warnings` and `Reconciliation`. Each open
+gap has a code, class, owner, evidence reference and next step. Investigate
+missing evidence and unresolved reviews. Keep human decisions on the
+original question. A deterministic discrepancy still needs authorization.
+
+The period runs from the first to the last recorded story timestamp.
+`Stories` counts distinct run and story pairs. `Closures` counts all
+`session.completed` events, including planning missions. `Partial` counts
+checked partial results among those closures. `Gaps` counts current
+unresolved cases across those stories. `Recurrences` counts each legacy
+closure with absent, incomplete or conflicting counts after the first
+such closure for the same pair. Replaying or compensating a correction
+leaves these historical counts intact. Report filters scope the details
+while the totals cover the whole journal.
+
+Inspect `Reconciliation.Proposals` alongside the source history.
+
+- A `balance` can display a complete legacy list when the closing counts
+  are absent and the retained count is short. The latest applicable list
+  must account for every planned task as done. A later list, candidate
+  change or reopened review can invalidate that evidence. A merge or a
+  message alone cannot establish progress.
+- A `link` identifies a missing prerequisite by its unique matching
+  story in another run with a completed session and verified integration.
+  Confirm its identity with the owner. The link leaves the wait in place.
+- A proposal containing `undo` compensates an active correction. Obtain
+  fresh authority for that exact proposal.
+
+Before any writes, verify `reconciliationV1` with `iaflow dashboard
+capabilities` on every client sharing the journal, including monitors.
+Older readers ignore corrections. With mixed clients keep the original
+workflow and limit reconciliation to previews with a compatible reader.
+
+Once separately authorized, copy one complete proposal into `correction`
+and submit one JSON object on stdin to `iaflow dashboard reconcile --apply`.
+This example uses synthetic identifiers.
+
+```json
+{"eventId":"fix-1","actor":"operator","authority":"approval-42","correction":{"kind":"balance","runId":"guide","story":"build","cycle":"001","revision":"r1","after":"end","source":"list","completed":2,"planned":2}}
+```
+
+The operator verifies permission outside IAFlow. The authority field
+records a reference only. Keep the three outer strings nonempty and at
+most 256 bytes each. The request limit is 64 KiB. IAFlow reserves room
+for compensation. Under the dashboard lock, it checks the current story
+checkpoint, the previous correction and any provider checkpoint. On a
+stale request, preview again and seek a new decision. Retry a lost
+acknowledgement with the identical request and ID. A conflicting ID fails.
+
+Corrections append to private `corrections.jsonl` beside the run logs.
+They change the displayed counts or links only while the evidence still
+matches. They never rewrite source events, reopen archives, answer a
+question or certify delivery. Keep both journals together. If interrupted,
+check warnings and preserve damaged files for recovery. A broken correction
+log blocks preview, reports and further corrections. Status and HTML show
+the original observations and decisions with a warning.
+
 ## Adapter contract
 
 Send one JSON object per command (up to 64 KiB). All events require version 1, eventId, runId, story, cycle, revision and type. Omit sequence and timestamp for local assignment. Sequence starts at 1 per run. Retry the identical object with its original ID. A conflicting duplicate, obsolete revision or sequence gap fails before commit. If rendering fails after commit, rebuild or retry. A partial trailing line is reported and saved separately on the next write. Complete invalid lines stop replay. Logs and snapshots grow with history.

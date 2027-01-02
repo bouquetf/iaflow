@@ -47,12 +47,15 @@ type dashEvent struct {
 	Planned        int            `json:"planned,omitempty"`
 }
 type dashStory struct {
-	Inventory                                                    *dashInventory `json:",omitempty"`
-	Dispositions                                                 map[string]int `json:",omitempty"`
-	Mission                                                      *dashMission   `json:",omitempty"`
-	Result                                                       *dashResult    `json:",omitempty"`
-	BalanceWarning                                               string         `json:",omitempty"`
-	Inclusion                                                    *dashInclusion `json:",omitempty"`
+	Gaps                                                         []dashGap           `json:",omitempty"`
+	LinkedDependencies                                           map[string]dashLink `json:",omitempty"`
+	Corrections                                                  []string            `json:",omitempty"`
+	Inventory                                                    *dashInventory      `json:",omitempty"`
+	Dispositions                                                 map[string]int      `json:",omitempty"`
+	Mission                                                      *dashMission        `json:",omitempty"`
+	Result                                                       *dashResult         `json:",omitempty"`
+	BalanceWarning                                               string              `json:",omitempty"`
+	Inclusion                                                    *dashInclusion      `json:",omitempty"`
 	lastReportedReview                                           *dashReview
 	evidenceTrigger                                              string
 	Wait                                                         *dashEvent `json:",omitempty"`
@@ -76,10 +79,11 @@ type dashStory struct {
 	History                                                      []dashEvent
 }
 type dashSnapshot struct {
-	UnavailableSources                 []string          `json:",omitempty"`
-	Workspace                          *dashWorkspace    `json:",omitempty"`
-	Plan                               []dashPlanEntry   `json:",omitempty"`
-	Subjects                           map[string]string `json:",omitempty"`
+	Reconciliation                     *dashReconciliation `json:",omitempty"`
+	UnavailableSources                 []string            `json:",omitempty"`
+	Workspace                          *dashWorkspace      `json:",omitempty"`
+	Plan                               []dashPlanEntry     `json:",omitempty"`
+	Subjects                           map[string]string   `json:",omitempty"`
 	Delivery                           *deliveryOverview
 	Notifications                      bool
 	Disabled                           bool
