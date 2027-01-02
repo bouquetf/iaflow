@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -11,6 +13,70 @@ func TestReportShowsNextCycle(t *testing.T) {
 	var out strings.Builder
 	stories[0].writeReport(&out)
 	if !strings.Contains(out.String(), "Next cycle \"002\"") || strings.Contains(out.String(), "Pending question") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestReportReconciliationScope(t *testing.T) {
+	d := dashboard{dir: t.TempDir()}
+	events := cycleEvents()
+	start, question := events[0], events[2]
+	start.DependsOn = []string{"planning"}
+	question.Sequence = 2
+	other := missionStart()
+	other.Story, other.Sequence, other.Timestamp = "planning", 3, events[3].Timestamp
+	end := missionEnd("partial", 0, 1)
+	end.Story, end.Sequence, end.Timestamp = other.Story, 4, events[4].Timestamp
+	end.Result.Remaining, end.Result.Owner, end.Result.Resume = "private task", "private owner", "private signal"
+	for _, e := range []dashEvent{start, question, other, end} {
+		must(t, dashAppend(d.dir, e, func([]dashEvent) error { return nil }))
+	}
+	var out strings.Builder
+	must(t, d.report([]string{"--run", "demo", "--story", "A"}, &out))
+	for _, want := range []string{
+		"Reconciliation across all journal stories",
+		"1970-01-01T00:00:00Z to 1970-01-01T00:00:04Z", "Stories 2 / session closures 1 / justified partial outcomes 1",
+		"Current unresolved gaps 1 / legacy balance recurrences 0", `Pending question "e3" / "Next step?"`, `Dependency "planning"`,
+		`Gap "decision" / class "human" / owner "requester" / evidence "e3"`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in %s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "private ") || strings.Contains(out.String(), end.Evidence) || strings.Count(out.String(), "## Story summary") != 1 {
+		t.Fatal("filter exposed another story", out.String())
+	}
+	out.Reset()
+	must(t, os.WriteFile(filepath.Join(d.dir, "corrections.jsonl"), []byte("{"), 0600))
+	if err := d.report(nil, &out); err == nil || out.Len() != 0 {
+		t.Fatal("reported a balance despite an interrupted correction", err, out.String())
+	}
+}
+
+func TestReportReconciliationDetails(t *testing.T) {
+	s := dashStory{
+		Integration: "verified", Completed: 1, Planned: 2,
+		DependsOn: []string{"plan"},
+		Wait:      &dashEvent{Phase: "wait.dependency", Actor: "QA", Message: "Await tests", DependsOn: []string{"plan", "tests"}},
+		LinkedDependencies: map[string]dashLink{
+			"plan": {RunID: "previous", Story: "plan", Cycle: "001", Revision: "abc"},
+		},
+		Corrections: []string{"link-1"},
+		Gaps:        []dashGap{{Code: "missing", Class: "investigation", Owner: "QA", Evidence: "event\n# Unsafe", Next: "Check source", Dependency: "tests"}},
+	}
+	var out strings.Builder
+	s.writeReport(&out)
+	for _, want := range []string{
+		`tasks 1 of 2 / integration "verified"`, `Waiting "wait.dependency" / owner "QA" / resume "Await tests"`,
+		`Dependency "plan" / run "previous" / story "plan" / cycle "001" / revision "abc"`,
+		`Dependency "tests"`, `Active correction "link-1"`,
+		`Gap "missing" / class "investigation" / owner "QA" / evidence "event\n# Unsafe" / next "Check source" / dependency "tests"`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in %s", want, out.String())
+		}
+	}
+	if strings.Count(out.String(), `Dependency "plan"`) != 1 || strings.Contains(out.String(), "\n# Unsafe") || strings.Contains(out.String(), "tasks 2 of 2") {
 		t.Fatal(out.String())
 	}
 }

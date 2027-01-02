@@ -31,6 +31,20 @@ work and reopen affected tasks. Keep the candidate's CI and human decisions
 separate from that comparison. Track documentary closure in its own
 checked mission with a distinct cycle and fresh task IDs.
 
+## Reviewing tracking gaps
+
+With a compatible client, run [dashboard reconciliation](dashboard.md#reconciling-journal-gaps)
+at startup, on resume, after candidate changes, terminal CI and integration,
+and before closure or handoff. Compare the mission result with outstanding
+scope, dependencies and delivery. A completed planning PR can still leave
+implementation pending. Investigate missing evidence and bring open choices
+to the person responsible. Continue independent authorized work.
+
+Keep the preview read-only until every journal client supports corrections
+and a human authorizes the exact change. If a checkpoint changes, inspect
+a fresh preview. Compensating a correction requires a separate decision.
+Keep completed stories archived.
+
 ## Who does what
 
 Read down the diagram for a story delivered through a pull request.

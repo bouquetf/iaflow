@@ -92,6 +92,7 @@ li:before{content:'';position:absolute;left:-.29rem;top:.5rem;background:var(--a
 <section id="workflow" role="status"></section>
 <section id="metrics"></section>
 <div class="row"><div id="status" role="status"></div><button id="jump" hidden></button></div>
+<section id="reconciliation" hidden></section>
 
 <div class="row"><h2 id="heading"></h2><select id="filter"></select></div>
 <section id="map"></section>
@@ -122,6 +123,7 @@ const duration = ms => {
 };
 const missing = t('Missing evidence','Justificatif absent');
 const missionResult = t('Mission result','Résultat de la mission');
+const gapLabel = t('Tracking gaps','Écarts de suivi');
 const interrupted = s => ['failed','launch failed','stopped'].includes(s.Session);
 const states = {
   pending:t('Not started','Non commencée'), running:t('In progress','En cours'),
@@ -280,12 +282,20 @@ function projectStories(snapshot) {
   });
   for (const p of planned.values()) stories.push({RunID:p.runId,Story:p.story,DependsOn:p.dependsOn,
     Outcome:p.outcome,Ticket:p.ticket,Tasks:p.tasks,Commits:p.commits,Cancelled:p.cancelled,PlanOnly:true});
-  const known=new Set(stories.map(storyKey));
+  const known=new Map(stories.map(s=>[storyKey(s),s]));
   for (const story of stories) {
+    story.Providers=new Map();
     for (const id of story.DependsOn||[]) {
+      // Only a verified link to the current provider can replace a local placeholder.
+      const link=story.LinkedDependencies?.[id], provider=link && known.get(storyKey(link));
+      if (provider && provider.RunID!==story.RunID && provider.Story===id &&
+          provider.Cycle && provider.Cycle===link.Cycle && provider.Revision && provider.Revision===link.Revision) {
+        story.Providers.set(id,link);
+        continue;
+      }
       const stub={RunID:story.RunID,Story:id,Untracked:true};
       if (!id || known.has(storyKey(stub))) continue;
-      known.add(storyKey(stub));
+      known.set(storyKey(stub),stub);
       stories.push(stub);
     }
   }
@@ -410,7 +420,8 @@ function storyMap(stories,opened) {
   }
   for (const s of stories) {
     if (!groups.has(s.RunID)) groups.set(s.RunID,[]);
-    groups.get(s.RunID).push({id:s.Story,key:storyKey(s),state:state(s),deps:s.DependsOn,label:s.Outcome,reason:s.Reason});
+    const deps=s.DependsOn?.filter(id=>!s.Providers.has(id));
+    groups.get(s.RunID).push({id:s.Story,key:storyKey(s),state:state(s),deps,label:s.Outcome,reason:s.Reason});
   }
   for (const [run,items] of groups) {
     add(map,'h3',run);
@@ -451,6 +462,7 @@ const filters = [
   queues[0],
   [t('History','Historique'),historical],
   [checkLabel,s=>checks.includes(state(s))],
+  [gapLabel,s=>s.Gaps?.length],
   ...['pending','ready','review','done','integrated','local','transferred','cancelled',...checks].map(id=>[states[id],s=>state(s)===id])
 ];
 const filter = byID('filter');
@@ -547,6 +559,21 @@ function fields(parent, pairs) {
     add(entry,'dd',value || '—');
   }
 }
+function reconciliationPanel(report) {
+  const panel=byID('reconciliation');
+  panel.replaceChildren();
+  panel.hidden=!report;
+  if (!report) return;
+  add(panel,'h2',t('Tracking reconciliation','Rapprochement du suivi'));
+  if (report.Stories) add(panel,'p',t('Journal period','Période du journal')+' · '+report.From+' – '+report.To);
+  fields(panel,[
+    [t('Recorded stories','Stories enregistrées'),String(report.Stories)],
+    [t('Session closures','Clôtures de session'),String(report.Closures)],
+    [t('Justified partial outcomes','Résultats partiels justifiés'),String(report.Partial)],
+    [t('Unresolved gaps','Écarts non résolus'),String(report.Gaps)],
+    [t('Repeated legacy count gaps','Écarts de décompte répétés des anciennes sessions'),String(report.Recurrences)]
+  ]);
+}
 function deliveryPanel(opened) {
   const panel = byID('delivery');
   panel.replaceChildren();
@@ -627,6 +654,25 @@ function showMission(box,s) {
   const d=r.destination;
   if (d) add(box,'p',['Destination',d.runId+' / '+d.story,'Cycle '+d.cycle,d.revision,d.start].join(' · '));
 }
+function showGaps(box,s) {
+  if (s.Corrections?.length) fields(box,[[t('Active corrections','Corrections actives'),s.Corrections.join(', ')]]);
+  if (!s.Gaps?.length) return;
+  add(box,'h4',gapLabel+' · '+s.Gaps.length);
+  const classes={
+    deterministic:t('Deterministic fix','Correction déterministe'),
+    investigation:t('Agent investigation','Analyse par l’agent'),
+    human:t('Human decision','Décision humaine')
+  };
+  for (const gap of s.Gaps) {
+    const notice=add(box,'div','','notice');
+    add(notice,'strong',gap.Code+' · '+(classes[gap.Class]||gap.Class));
+    fields(notice,[
+      [t('Owner','Responsable'),gap.Owner],[t('Evidence','Justificatif'),gap.Evidence||missing],
+      [t('Next step','Prochaine étape'),gap.Next],
+      ...(gap.Dependency?[[t('Dependency','Dépendance'),gap.Dependency]]:[])
+    ]);
+  }
+}
 function card(parent,s,opened) {
   const box = add(parent,'article');
   const top = add(box,'div','','row');
@@ -643,15 +689,16 @@ function card(parent,s,opened) {
     const i=s.Inclusion;
     add(box,'p',[t('Local Git snapshot','Instantané Git local'),i.Ref+' @ '+i.Tip.slice(0,8),i.Evidence].filter(Boolean).join(' · '));
   }
-  if (s.Destination) {
-    const follow=add(box,'button',t('Open destination','Voir la reprise')+' · '+s.Destination.RunID+' / '+s.Destination.Story);
+  function linkStory(label,dest) {
+    const follow=add(box,'button',label+' · '+dest.RunID+' / '+dest.Story);
     follow.onclick=()=>{
-      selected=storyKey(s.Destination);
+      selected=storyKey(dest);
       filter.selectedIndex=0;
       render();
       byID('story-title').focus();
     };
   }
+  if (s.Destination) linkStory(t('Open destination','Voir la reprise'),s.Destination);
   if (s.Ticket) add(box,'p','Ticket · '+s.Ticket);
   if (s.Untracked) {
     add(box,'p',t('Referenced dependency without a plan or history','Dépendance citée sans plan ni historique'));
@@ -685,7 +732,12 @@ function card(parent,s,opened) {
   if (activity && activity!==s.Reason && activity!==s.Wait?.message) add(box,'div',activity);
   if (s.NextCycle) add(box,'p',t('Next cycle','Cycle suivant')+' · '+s.NextCycle);
   if (s.DependsOn?.length) add(box,'p',t('Depends on','Dépend de')+' · '+s.DependsOn.join(', '));
+  for (const dest of s.Providers.values()) {
+    linkStory(t('Open dependency','Voir la dépendance'),dest);
+    add(box,'p','Cycle '+dest.Cycle+' · '+dest.Revision);
+  }
   showMission(box,s);
+  showGaps(box,s);
   if (s.Review?.Status==='reported') reviewPanel(box,s);
   showTasks(box,s);
   const verdict = [s.Verdict,s.VerdictAt && date(s.VerdictAt),s.VerdictCycle && 'Cycle '+s.VerdictCycle,s.VerdictRevision!==s.Revision && s.VerdictRevision,s.VerdictEvidence].filter(Boolean);
@@ -802,6 +854,7 @@ function render() {
   resize.disconnect();
   const stories = projectStories(current);
   workflowPanel(stories);
+  reconciliationPanel(current.Reconciliation);
   const offsets=[...document.querySelectorAll('#map .viewport')].map(view=>view.scrollLeft);
   const active = document.activeElement.id;
   const scroll = window.scrollY;
