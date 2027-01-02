@@ -155,6 +155,14 @@ story or authorizes a merge.
   such as a dependency without history or a session without task counts or
   integration evidence. All these entries remain open.
 
+  Some older journals stored successful Linux and Windows job summaries
+  or a main and tag summary as free text. The view skips **Check CI** for
+  six exact legacy strings only when Git independently confirms an ancestor
+  or identical tree and there is no CI action, last result or freshness
+  marker. Other free text still requires inspection. The original text
+  stays visible on the card. It cannot establish CI success, integration
+  or readiness, and the journal remains unchanged.
+
 - **Integration confirmed** requires the recorded target, PR number (with or
   without a leading hash), full candidate and merge IDs to match a verified
   merged PR in the cached snapshot. The merge must be reachable on the local

@@ -296,6 +296,37 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
       assert.match(await workspace({Uncommitted:2}),/Workflow ouvert[\s\S]*Fichiers à commiter · 2/);
       assert.match(await workspace({Pending:['feature/test']}),/À intégrer · feature\/test/);
       assert.match(await workspace({Checked:false}),/Vérification Git incomplète/);
+      // Reproduce the historical summaries without importing a private journal.
+      const ubuntu='test (ubuntu-latest) completed success';
+      const windows='test (windows-latest) completed success';
+      const summaries=[
+        'Linux and Windows passed','main passed on Linux and Windows','main and tag passed',
+        ubuntu+' / '+windows+' / release completed skipped',
+        ubuntu+' / '+windows+' / release completed success',
+        windows+' / '+ubuntu+' / release completed success'
+      ];
+      const legacy={...included,Story:'Legacy',DependsOn:[],CI:summaries[0],LastCI:null,CIFreshness:'',Verdict:'unknown'};
+      const historicalRows=summaries.map((CI,i)=>({...legacy,Story:'Old'+i,CI,
+        Inclusion:{...legacy.Inclusion,Kind:i%2?'same-tree':'ancestor'}}));
+      assert.match(await workspace({},historicalRows),/Workflow terminé/);
+      assert.equal(await page.locator('#map .done-node').count(),summaries.length);
+      assert.equal(await page.locator('#metrics b').first().innerText(),'0');
+      await page.locator('#map .done-node').first().click();
+      assert.ok((await page.locator('#stories').innerText()).includes(summaries[0]));
+      const conflicts=[
+        {Inclusion:null,Integration:'unknown',Verdict:'GO'},
+        {Inclusion:{...legacy.Inclusion,Kind:'component'}},
+        {Inclusion:confirmed.Inclusion,Integration:'merged',PullRequest:'7'},
+        {CIAction:'rerun-ci'},{LastCI:{ci:'FAILED',revision:candidate,timestamp:time}},
+        {CIFreshness:'stale'},{CI:'failed'},{CI:summaries[0]+' '},{CI:summaries[0]+' / failed'},
+        {CI:ubuntu+' / '+windows+' / release completed failure'}
+      ].map((change,i)=>({...legacy,Story:'Check'+i,...change}));
+      assert.match(await workspace({},conflicts),/Workflow ouvert/);
+      assert.equal(await page.locator('#map .ci-node').count(),conflicts.length);
+      assert.equal(await page.locator('#metrics b').first().innerText(),String(conflicts.length));
+      await workspace({},[{...legacy,Completed:1},{...legacy,Story:'Denied',Verdict:'NO GO'}]);
+      assert.equal(await page.locator('#map .incomplete-node').count(),1);
+      assert.equal(await page.locator('#map .negative-node').count(),1);
       assert.match(await workspace({},[included,local]),/Stories ouvertes · 1/);
       const localPlan=[{runId:'run',story:'A',tracking:{after:'end',local:true}}];
       assert.match(await workspace({},[finished],localPlan),/Stories ouvertes · 1/);
