@@ -58,6 +58,52 @@ func TestReportMissionBalance(t *testing.T) {
 	}
 }
 
+func TestReportScopedTasks(t *testing.T) {
+	inventory := &dashInventory{Tasks: []dashInventoryTask{
+		{ID: "design", Label: "Plan", Status: "done"},
+		{ID: "code", Label: "Build", Status: "done"},
+		{ID: "test", Label: "Tests", Status: "done"},
+		{ID: "review", Label: "Check\n# Header", Status: "deferred", Reason: "Await CI"},
+		{ID: "deploy", Label: "Publish", Status: "blocked"},
+	}}
+	s := dashStory{
+		Inventory: inventory, Dispositions: map[string]int{"deferred": 1}, Completed: 3, Planned: 5,
+		Wait:    &dashEvent{Phase: "wait.external", Actor: "QA", Message: "Check status"},
+		History: []dashEvent{{Type: "task.updated", Inventory: inventory}},
+	}
+	var out strings.Builder
+	s.writeReport(&out)
+	for _, want := range []string{
+		"tasks 3 of 5", "Progress 3 of 5", `Waiting "wait.external"`, "Dispositions / deferred 1",
+		`Task "review" / "Check\n# Header" / deferred / reason "Await CI"`, `Task "deploy" / "Publish" / blocked`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in %s", want, out.String())
+		}
+	}
+	if strings.Contains(out.String(), "\n# Header") || strings.Contains(out.String(), "5 of 5") {
+		t.Fatal(out.String())
+	}
+	s.Inventory = &dashInventory{Tasks: []dashInventoryTask{
+		{ID: "a", Label: "Check", Status: "transferred", Reason: "New owner", Transfer: &dashTaskTarget{Story: "QA", Cycle: "002", ID: "b"}},
+		{ID: "c", Label: "Release", Status: "cancelled", Reason: "Scope changed"},
+		{ID: "d", Label: "Owner", Status: "decision"},
+	}}
+	s.Completed, s.Planned = 0, 3
+	s.Dispositions = map[string]int{"transferred": 1, "cancelled": 1}
+	s.Wait, s.Decision = nil, &dashEvent{EventID: "ask", Question: "Next?"}
+	out.Reset()
+	s.writeReport(&out)
+	for _, want := range []string{
+		"tasks 0 of 3", "Progress 3 of 5", "Dispositions / transferred 1 / cancelled 1",
+		`transferred / reason "New owner" / destination "QA" / cycle "002" / task "b"`, `Pending question "ask" / "Next?"`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in %s", want, out.String())
+		}
+	}
+}
+
 func TestDashboardReport(t *testing.T) {
 	d := dashboard{dir: t.TempDir()}
 	events := cycleEvents()

@@ -68,7 +68,7 @@ func (s *dashStory) checkMission(e dashEvent, events []dashEvent, stories []dash
 		if e.Type == "decision.recorded" && e.NextCycle != "" {
 			return errors.New("record the reply without nextCycle, close the mission, then start the next cycle")
 		}
-		if e.Type == "task.updated" && e.Planned == 0 {
+		if e.Type == "task.updated" && e.Planned == 0 && e.Inventory == nil {
 			return errors.New("supply a positive planned count for checked task updates; use result.taskFree only for work without tasks")
 		}
 	}
@@ -101,6 +101,9 @@ func (s *dashStory) checkMission(e dashEvent, events []dashEvent, stories []dash
 		return errors.New("supply both result counts, including explicit zeros for task-free work")
 	}
 	done, total := *r.Completed, *r.Planned
+	if s.Inventory != nil && (done != s.Completed || total != s.Planned) {
+		return errors.New("final counts must match the inventory; reconcile tasks before closing")
+	}
 	if done < 0 || total < done || (total == 0) != r.TaskFree || (s.Planned > 0 && (total != s.Planned || done < s.Completed)) {
 		return errors.New("inconsistent final balance; reconcile task.updated first or declare taskFree for 0/0")
 	}

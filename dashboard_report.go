@@ -101,6 +101,31 @@ func (s dashStory) writeMission(w io.Writer) {
 	}
 }
 
+func (s dashStory) writeInventory(w io.Writer) {
+	if s.Inventory == nil {
+		return
+	}
+	if len(s.Dispositions) > 0 {
+		fmt.Fprint(w, "    Dispositions")
+		for _, status := range []string{"deferred", "transferred", "cancelled"} {
+			if n := s.Dispositions[status]; n > 0 {
+				fmt.Fprintf(w, " / %s %d", status, n)
+			}
+		}
+		fmt.Fprintln(w)
+	}
+	for _, task := range s.Inventory.Tasks {
+		fmt.Fprintf(w, "    Task %q / %q / %s", task.ID, task.Label, task.Status)
+		if task.Reason != "" {
+			fmt.Fprintf(w, " / reason %q", task.Reason)
+		}
+		if dest := task.Transfer; dest != nil {
+			fmt.Fprintf(w, " / destination %q / cycle %q / task %q", dest.Story, dest.Cycle, dest.ID)
+		}
+		fmt.Fprintln(w)
+	}
+}
+
 // Indented Markdown code blocks and quoted values keep event data inert.
 func (s dashStory) writeReport(w io.Writer) {
 	fmt.Fprintf(w, "\n## Story summary\n\n    Run %q / story %q / cycle %q / revision %q\n", s.RunID, s.Story, s.Cycle, s.Revision)
@@ -116,6 +141,7 @@ func (s dashStory) writeReport(w io.Writer) {
 		fmt.Fprintf(w, "    Waiting %q / owner %q / resume %q\n", wait.Phase, wait.Actor, wait.Message)
 	}
 	s.writeMission(w)
+	s.writeInventory(w)
 	for _, section := range []struct{ kind, title string }{
 		{"task.updated", "Task receipts"},
 		{"validation.recorded", "Validation summary"},
@@ -129,7 +155,11 @@ func (s dashStory) writeReport(w io.Writer) {
 			found = true
 			fmt.Fprintf(w, "    %s / event %q / cycle %q / revision %q / actor %q\n", e.Timestamp.UTC().Format(time.RFC3339Nano), e.EventID, e.Cycle, e.Revision, observed(e.Actor))
 			if e.Type == "task.updated" {
-				fmt.Fprintf(w, "    Progress %d of %d", e.Completed, e.Planned)
+				done, total := e.Completed, e.Planned
+				if e.Inventory != nil {
+					done, total = e.Inventory.counts()
+				}
+				fmt.Fprintf(w, "    Progress %d of %d", done, total)
 			} else {
 				fmt.Fprintf(w, "    Verdict %q", e.Verdict)
 			}

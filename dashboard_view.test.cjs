@@ -349,6 +349,43 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
         assert.ok((await card.innerText()).includes(value),value);
       assert.doesNotMatch(await card.innerText(),/Justificatif absent|later\.md/);
       assert.equal(await page.locator('img').count(),0);
+      const inventory={tasks:[
+        ...['design','code','test'].map(id=>({id,label:id+' ready',status:'done'})),
+        {id:'review',label:'Inspect',status:'deferred',reason:'After <img src=x>'},
+        {id:'deploy',label:'Deploy',status:'blocked',dependsOn:['review']}
+      ]};
+      const scoped={...a,Mission,Inventory:inventory,Dispositions:{deferred:1},Completed:3,Planned:5,
+        History:[{...start,inventory},a.Decision]};
+      const displayOnly=[{runId:'run',story:'A',tasks:[{id:'noise',label:'Plan only',status:'done'}]}];
+      assert.match(await workspace({},[scoped],displayOnly),/Workflow ouvert/);
+      await page.locator('#map .human-node').press('Enter',{timeout:2000});
+      assert.equal(await page.locator('#story-title:focus').count(),1);
+      assert.equal(await card.locator('.node').count(),5);
+      assert.equal(await card.locator('.done-node').count(),3);
+      assert.match(await card.innerText(),/Choose a reviewer\?/);
+      assert.match(await card.innerText(),/3 \/ 5/);
+      assert.doesNotMatch(await card.innerText(),/5 \/ 5|Plan only/);
+      assert.match(await card.locator('.deferred-node').innerText(),/Différée[\s\S]*After <img src=x>/);
+      assert.match(await card.locator('.blocked-node').innerText(),/Bloquée/);
+      assert.match((await card.locator('dl').allInnerTexts()).join(' '),/Différée · 1/);
+      const moved={tasks:[
+        ...inventory.tasks.slice(0,3),
+        {id:'review',label:'Inspect',status:'transferred',reason:'New owner',transfer:{story:'QA',cycle:'002',id:'review'}},
+        {id:'deploy',label:'Deploy',status:'cancelled',reason:'Scope changed'}
+      ]};
+      await workspace({},[{...scoped,Session:'running',Decision:null,Inventory:moved,Dispositions:{transferred:1,cancelled:1},
+        History:[{...start,inventory},{...start,type:'task.updated',inventory:moved}]}]);
+      assert.match(await card.locator('.transferred-node').innerText(),/Transférée[\s\S]*QA \/ 002 \/ review/);
+      assert.match(await card.locator('.cancelled-node').innerText(),/Annulée[\s\S]*Scope changed/);
+      assert.match(await card.innerText(),/Transférée · 1[\s\S]*Annulée · 1/);
+      await card.locator('summary').last().press('Enter');
+      assert.match(await card.locator('ol').innerText(),/task.updated · 3 \/ 5[\s\S]*QA \/ 002 \/ review[\s\S]*Différée/);
+      assert.equal(await page.locator('img').count(),0);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+      await card.locator('summary').last().press('Enter');
+      const privateTasks=[{runId:'run',story:'A',tasks:[{id:'noise',label:'Plan only',status:'blocked'}]}];
+      assert.match(await workspace({},[confirmed],privateTasks),/Workflow terminé/);
+      assert.match(await card.innerText(),/Issu du plan privé[\s\S]*Plan only[\s\S]*5 \/ 5/);
       const counted={...finished,Mission,Result:{status:'completed',after:'progress',completed:5,planned:5}};
       assert.match(await workspace({},[counted]),/Workflow ouvert/);
       assert.equal(await page.locator('#map .ended-node').count(),1);

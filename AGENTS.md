@@ -44,6 +44,13 @@ transfers and replacements to an exact destination mission start. Supply
 result and nextMission together on checked followup. Refresh status after
 a stale checkpoint. Never downgrade a checked cycle or infer delivery,
 approval or story closure from mission completion.
+For scoped progress, require taskInventoryV1 on all journal clients.
+Start a checked mission with inventory.tasks and keep a full snapshot on
+task.updated. Retain stable IDs and labels. Explain deferred, transferred
+and cancelled tasks. On a candidate change include the compared inventory
+and justify each retained done task. Otherwise active work reopens.
+Keep planning and documentary closure in separate missions. Never use
+private plan entries or a previous approval to mark inventory work done.
 For decision.requested include decisionId, question and options. Record only
 the actual conversational reply as decision.recorded with matching decisionId,
 causationId equal to the request eventId, option and optional nextCycle.

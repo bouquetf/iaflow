@@ -239,7 +239,7 @@ Zero intervals use the defaults shown. Set enabled to false to opt out. Stop an 
 ## Checked missions
 
 Run `iaflow dashboard capabilities` on every writer, reader and monitor
-sharing the journal. Require `{"checkedMissionV1":true}` on all of them.
+sharing the journal. Require `checkedMissionV1` to be true on all of them.
 A missing command, disabled dashboard or unsupported client means use
 legacy cycles only. Version 0.10.0 cannot enforce this contract. After
 opting in keep a compatible reader, stop incompatible writers and retain
@@ -296,6 +296,55 @@ flagged for review. A planned-only record keeps prior progress and supplies
 a plan when none was known. Legacy writers omitted zeros, so an absent
 balance cannot establish task-free work. The previous observations remain
 visible with a warning.
+
+## Scoped task inventory
+
+Check for both `taskInventoryV1` and `checkedMissionV1` in the capabilities
+of every writer, reader and monitor. When unsupported, keep using the
+previous protocol. Never downgrade an existing inventory cycle or let an
+incompatible client write to its journal. The feature needs no migration.
+Counts and display-only task lists on older cycles keep their old meaning.
+
+Opt in with a nonempty `inventory.tasks` on a checked `cycle.started`.
+Send each example as a separate `dashboard record` input.
+
+```json
+{"version":1,"type":"cycle.started","runId":"guide","story":"build","cycle":"001","revision":"r1","eventId":"begin","mission":{"type":"implementation","scope":"Checkout","expected":"Working checkout"},"inventory":{"tasks":[{"id":"spec","label":"Design","status":"done"},{"id":"code","label":"Build","status":"running","dependsOn":["spec"]}]}}
+```
+
+Send a complete snapshot on every `task.updated`. Omit top-level counts
+or supply matching integers. Never mix the legacy `tasks` field with an
+inventory. The current snapshot is in `Inventory.tasks` in status JSON.
+The denominator includes every ID. Only `done` contributes to the numerator.
+The checked final result must agree with these counts. The plan is for
+display only and never supplies or replaces the inventory.
+
+Use unique, stable IDs and labels per cycle. Dependencies name other IDs
+in the snapshot. Use pending, running, done, blocked or decision for active
+work. Keep removed tasks visible with a reason and a disposition of
+deferred, cancelled or transferred. These are counted separately in
+`Dispositions`. For a transfer add `"transfer":{"story":"other","cycle":"002","id":"code"}`
+pointing to an existing task in this run. Circular transfers are rejected.
+Record human questions with the normal decision protocol. Task state
+alone never answers them.
+
+Compare scope on revision changes, replacement PRs, changes of target
+and new CI attempts. After a terminal result, a new CI observation with a
+fresh event ID starts another attempt. Retry with the original ID to
+avoid starting one. Include the full compared inventory on the boundary
+event. A retained done task needs unchanged dependencies and a reason.
+
+```json
+{"version":1,"type":"revision.changed","runId":"guide","story":"build","cycle":"001","revision":"r2","eventId":"rebase","inventory":{"tasks":[{"id":"spec","label":"Design","status":"done","reason":"Same acceptance criteria"},{"id":"code","label":"Build","status":"pending","dependsOn":["spec"]}]}}
+```
+
+Without a comparison, active tasks reopen as pending and dispositions
+remain visible. Closed results stay in history. If a new review reopens
+the session, compare the inventory on `phase.changed` with `review.started`.
+Bind candidate-specific questions to the current target with `base`.
+Replacing the candidate invalidates those questions. Progress never
+restores approvals or CI. Use distinct missions for implementation,
+planning and documentary closure.
 
 ## Adapter contract
 
