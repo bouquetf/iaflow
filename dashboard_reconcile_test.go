@@ -132,15 +132,48 @@ func TestReconciliationNeverInfersFromDelivery(t *testing.T) {
 	if len(p.Reconciliation.Proposals) != 0 || p.Stories[0].Completed != 1 || p.Stories[0].Gaps[0].Class != "investigation" {
 		t.Fatal("merged PR inferred task completion")
 	}
+	if gap := p.Stories[0].Gaps[0]; gap.Evidence != "end" {
+		t.Fatalf("delivery replaced the closing balance evidence: %+v", gap)
+	}
 	start := inventoryEvent("cycle.started", "again")
 	start.Cycle = "002"
 	must(t, d.record(start))
 	start.Type, start.EventID = "session.completed", "stop"
 	must(t, d.record(start))
 	p = readPreview(t, d)
-	if p.Reconciliation.Closures != 2 || p.Reconciliation.Recurrences != 1 || p.Reconciliation.Stories != 1 {
+	if p.Reconciliation.Closures != 2 || p.Reconciliation.Recurrences != 1 || p.Reconciliation.Stories != 1 || p.Stories[0].Gaps[0].Evidence != "stop" {
 		t.Fatal(p.Reconciliation)
 	}
+}
+
+func TestReconciliationActiveGapEvidence(t *testing.T) {
+	d := dashboard{dir: t.TempDir()}
+	start := inventoryEvent("cycle.started", "begin")
+	start.DependsOn, start.Planned = []string{"plan"}, 2
+	must(t, d.record(start))
+	wait := inventoryEvent("phase.changed", "blocked")
+	wait.Phase, wait.Actor, wait.Message = "wait.dependency", "team", "Await build"
+	wait.DependsOn = []string{"build"}
+	must(t, d.record(wait))
+	observe := func(id, balance string) {
+		t.Helper()
+		delivery := inventoryEvent("delivery.updated", id)
+		delivery.Integration = "verified"
+		must(t, d.record(delivery))
+		got := map[string]string{}
+		for _, gap := range readPreview(t, d).Stories[0].Gaps {
+			got[gap.Code+"/"+gap.Dependency] = gap.Evidence
+		}
+		want := map[string]string{"balance/": balance, "dependency/plan": "begin", "dependency/build": "blocked"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("gap sources got %v, want %v", got, want)
+		}
+	}
+	observe("delivery", "begin")
+	progress := inventoryEvent("task.updated", "progress")
+	progress.Completed, progress.Planned = 1, 2
+	must(t, d.record(progress))
+	observe("later", "progress")
 }
 
 func TestReconciliationCIEvidence(t *testing.T) {
@@ -297,6 +330,9 @@ func TestReconciliationLinkAndDecision(t *testing.T) {
 	if p.Reconciliation.Gaps != 2 || len(p.Reconciliation.Proposals) != 0 || p.Stories[0].Decision == nil {
 		t.Fatal("missing prerequisite or decision")
 	}
+	if gap := p.Stories[0].Gaps[0]; gap.Code != "dependency" || gap.Evidence != start.EventID {
+		t.Fatalf("decision replaced dependency evidence: %+v", gap)
+	}
 	provider := func(run string) {
 		e := inventoryEvent("cycle.started", "source")
 		e.RunID, e.Story, e.Planned = run, "provider", 1
@@ -312,9 +348,18 @@ func TestReconciliationLinkAndDecision(t *testing.T) {
 		t.Fatal(p.Reconciliation)
 	}
 	link := p.Reconciliation.Proposals[0]
-	if link.Kind != "link" || link.TargetRun != "release" || link.TargetAfter != "verify" {
+	if link.Kind != "link" || link.TargetRun != "release" || link.TargetAfter != "verify" || link.After != decision.EventID {
 		t.Fatal(link)
 	}
+	unrelated := inventoryEvent("delivery.updated", "later")
+	unrelated.Release = "pending"
+	must(t, d.record(unrelated))
+	p = readPreview(t, d)
+	if p.Stories[0].Gaps[0].Evidence != start.EventID || p.Reconciliation.Proposals[0].After != unrelated.EventID ||
+		submitOverlay(d, "obsolete", link) == nil {
+		t.Fatal("dependency evidence and correction checkpoint must advance independently")
+	}
+	link = p.Reconciliation.Proposals[0]
 	next := inventoryEvent("delivery.updated", "another")
 	next.RunID, next.Story, next.Release = "release", "provider", "observed"
 	must(t, d.record(next))

@@ -97,7 +97,12 @@ func (d dashboard) validateCorrection(c dashCorrection, records []dashCorrection
 	return nil
 }
 
-func (m *dashReconciliation) observe(s *dashStory) {
+// A diagnostic cites the event that explains it. Correction checkpoints
+// still use the latest event, including unrelated activity.
+type gapSources struct{ start, balance string }
+
+func (m *dashReconciliation) observe(s *dashStory) gapSources {
+	var sources gapSources
 	var seenGap bool
 	var progress dashStory
 	for _, e := range s.History {
@@ -107,13 +112,18 @@ func (m *dashReconciliation) observe(s *dashStory) {
 		if e.Timestamp.After(m.To) {
 			m.To = e.Timestamp
 		}
+		if e.Type == "cycle.started" {
+			sources.start = e.EventID
+		}
 		if e.Type == "cycle.started" || e.Type == "task.updated" {
+			sources.balance = e.EventID
 			progress.Completed, progress.Planned = e.Completed, e.Planned
 		}
 		if e.Type != "session.completed" {
 			continue
 		}
 		m.Closures++
+		sources.balance = e.EventID
 		progress.trackMission(e)
 		if e.Result != nil {
 			if e.Result.Status == "partial" {
@@ -130,6 +140,7 @@ func (m *dashReconciliation) observe(s *dashStory) {
 			seenGap = true
 		}
 	}
+	return sources
 }
 
 type reconciliationKey struct{ run, story string }
@@ -156,7 +167,7 @@ func reconcileStories(stories []dashStory, records []dashCorrectionRecord) dashR
 	}
 	for i := range stories {
 		s := &stories[i]
-		m.observe(s)
+		sources := m.observe(s)
 		if len(s.History) == 0 {
 			continue
 		}
@@ -172,8 +183,8 @@ func reconcileStories(stories []dashStory, records []dashCorrectionRecord) dashR
 			s.Corrections = append(s.Corrections, c.Undo)
 			return true
 		}
-		s.diagnoseBalance(checkpoint, offer)
-		s.diagnoseDependencies(checkpoint, byID, offer)
+		s.diagnoseBalance(checkpoint, sources.balance, offer)
+		s.diagnoseDependencies(checkpoint, sources.start, byID, offer)
 		if q := s.Decision; q != nil {
 			s.Gaps = append(s.Gaps, dashGap{Code: "decision", Class: "human", Owner: "requester", Evidence: q.EventID, Next: "Answer the outstanding question in its original context."})
 		}
@@ -218,7 +229,7 @@ func (s *dashStory) ciGapEvidence() string {
 
 // Only an explicit, complete legacy task list can justify a new balance.
 // A verified merge is a reason to investigate, never proof of task status.
-func (s *dashStory) diagnoseBalance(checkpoint dashCorrection, offer func(dashCorrection) bool) {
+func (s *dashStory) diagnoseBalance(checkpoint dashCorrection, evidence string, offer func(dashCorrection) bool) {
 	if s.Result != nil || s.Mission != nil {
 		return
 	}
@@ -227,7 +238,7 @@ func (s *dashStory) diagnoseBalance(checkpoint dashCorrection, offer func(dashCo
 	if !stale && s.BalanceWarning == "" {
 		return
 	}
-	gap := dashGap{Code: "balance", Class: "investigation", Owner: "mission owner", Evidence: checkpoint.After, Next: "Check the recorded task evidence and account for remaining work."}
+	gap := dashGap{Code: "balance", Class: "investigation", Owner: "mission owner", Evidence: evidence, Next: "Check the recorded task evidence and account for remaining work."}
 	if closed && stale && s.Decision == nil && s.Wait == nil && s.NextCycle == "" {
 		foundClosure := false
 		for i := len(s.History) - 1; i >= 0; i-- {
@@ -287,13 +298,23 @@ func (s *dashStory) reconciliationDependencies() []string {
 	return unique
 }
 
-func (s *dashStory) diagnoseDependencies(checkpoint dashCorrection, byID map[string][]*dashStory, offer func(dashCorrection) bool) {
+func (s *dashStory) diagnoseDependencies(checkpoint dashCorrection, start string, byID map[string][]*dashStory, offer func(dashCorrection) bool) {
+	waiting := map[string]string{}
+	if wait := s.Wait; wait != nil && wait.Phase == "wait.dependency" {
+		for _, id := range wait.DependsOn {
+			waiting[id] = wait.EventID
+		}
+	}
 	for _, id := range s.reconciliationDependencies() {
 		candidates := byID[id]
 		if slices.ContainsFunc(candidates, func(other *dashStory) bool { return other.RunID == s.RunID }) {
 			continue
 		}
-		gap := dashGap{Code: "dependency", Class: "investigation", Owner: "coordinator", Evidence: checkpoint.After, Dependency: id, Next: "Locate the exact prerequisite. Check for missing or ambiguous runs."}
+		evidence, ok := waiting[id]
+		if !ok {
+			evidence = start
+		}
+		gap := dashGap{Code: "dependency", Class: "investigation", Owner: "coordinator", Evidence: evidence, Dependency: id, Next: "Locate the exact prerequisite. Check for missing or ambiguous runs."}
 		if len(candidates) == 1 {
 			target := candidates[0]
 			if target.Session == "completed" && target.Integration == "verified" && target.Decision == nil && target.Wait == nil && len(target.History) > 0 {
