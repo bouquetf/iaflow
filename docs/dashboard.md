@@ -107,6 +107,11 @@ report unfinished work.
   `UnavailableSources`. Repair `plan.json` or regenerate `delivery.json`
   with `iaflow dashboard sync github`. The next successful refresh clears
   the warning and checks the restored stories and pull requests again.
+  An open or draft PR must name its target branch. Sync rejects an
+  incomplete response before replacing the previous cache. An existing
+  cache with a missing or blank target is marked unavailable. When an
+  older writer sends such a snapshot directly, the banner identifies
+  the affected PR and keeps the workflow open until the target is known.
 - These checks are offline. They describe the last local snapshot and
   cannot establish the live server state. Refresh remote refs before
   integration and use `iaflow dashboard rebuild` to refresh immediately

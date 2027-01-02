@@ -626,7 +626,11 @@ function workflowPanel(stories) {
     reasons.push(t('Cannot read','Lecture impossible')+' · '+current.UnavailableSources.join(', '));
   }
   if (!live) reasons.push(t('Waiting for live data','En attente de données à jour'));
-  const pulls=(current.Delivery?.Pulls||[]).filter(p=>['open','draft'].includes(p.State) && p.Target===current.Delivery.DefaultBranch);
+  // Older snapshot writers may pass through an incomplete pull request.
+  const active=(current.Delivery?.Pulls||[]).filter(p=>['open','draft'].includes(p.State));
+  const missingTarget=active.filter(p=>typeof p.Target!=='string' || !p.Target.trim());
+  if (missingTarget.length) reasons.push(t('Missing PR target','Cible de PR manquante')+' · '+missingTarget.map(p=>'#'+p.Number).join(', '));
+  const pulls=active.filter(p=>p.Target===current.Delivery.DefaultBranch);
   if (pulls.length) reasons.push(t('Open PRs in snapshot','PR ouvertes dans l’instantané')+' · '+pulls.map(p=>'#'+p.Number).join(', '));
   if (w?.Uncommitted) reasons.push(t('Uncommitted files','Fichiers à commiter')+' · '+w.Uncommitted);
   if (w?.Pending?.length) reasons.push(t('Not integrated','À intégrer')+' · '+w.Pending.join(', '));

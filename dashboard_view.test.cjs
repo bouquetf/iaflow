@@ -226,6 +226,17 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
           Heartbeat:new Date().toISOString(),Workspace:{Checked:true},...extra});
         return page.locator('#workflow').innerText();
       };
+      for (const State of ['open','draft']) {
+        const pull=Target=>sourceUpdate({Delivery:{DefaultBranch:'main',Head:candidate,Repository:'demo/example',
+          Pulls:[{Number:9,Target,State}]}});
+        for (const target of [undefined,null,'  ']) {
+          const banner=await pull(target);
+          assert.match(banner,/Workflow ouvert/);
+          assert.match(banner,/Cible de PR manquante · #9/);
+        }
+        assert.match(await pull('main'),/PR ouvertes.*#9/);
+        assert.match(await pull('other'),/Workflow terminé/);
+      }
       for (const [file,valid] of [
         ['plan.json',{Plan:[{runId:'run',story:'pending'}]}],
         ['delivery.json',{Delivery:{DefaultBranch:'main',Head:candidate,Repository:'demo/example',

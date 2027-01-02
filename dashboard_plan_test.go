@@ -85,6 +85,19 @@ func TestDashboardUnavailableSources(t *testing.T) {
 			t.Fatal("cache failure hid plan")
 		}
 	}
+	for _, state := range []string{"open", "draft"} {
+		data := strings.Replace(cache, `"open"`, `"`+state+`"`, 1)
+		for _, target := range []string{"", `"Target":"  ",`, `"Target":null,`} {
+			write("delivery.json", strings.Replace(data, `"Target":"main",`, target, 1))
+			if s := read("delivery.json"); s.Delivery != nil || len(s.Plan) != 1 {
+				t.Fatal("invalid cache must be isolated")
+			}
+		}
+		write("delivery.json", strings.Replace(data, `"Target":"main"`, `"Target":"other"`, 1))
+		if s := read(); s.Delivery == nil || s.Delivery.Pulls[0].Target != "other" {
+			t.Fatal("valid non-default target rejected")
+		}
+	}
 	write("delivery.json", cache)
 	checkRestored()
 }
