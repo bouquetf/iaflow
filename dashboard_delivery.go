@@ -30,6 +30,17 @@ type pullSummary struct {
 	Title, Branch, Target, State, Head, Merge, Integration, Release string
 	MergedAt                                                        *time.Time
 }
+
+// Without a target we cannot rule out work against the default branch.
+func (d deliveryOverview) checkPullTargets() error {
+	for _, pr := range d.Pulls {
+		if (pr.State == "open" || pr.State == "draft") && strings.TrimSpace(pr.Target) == "" {
+			return fmt.Errorf("missing target for active pull request #%d", pr.Number)
+		}
+	}
+	return nil
+}
+
 type releaseSummary struct {
 	Tag       string
 	SHA       string
@@ -145,6 +156,9 @@ func collectDelivery(repo string, get githubRead, contains func(string, string) 
 		}
 		d.Pulls = append(d.Pulls, p)
 	}
+	if err := d.checkPullTargets(); err != nil {
+		return deliveryOverview{}, err
+	}
 	d.Synced = time.Now().UTC()
 	return d, nil
 }
@@ -226,6 +240,9 @@ func (d dashboard) deliveryCache() (*deliveryOverview, error) {
 	// identify the target used to check open pull requests.
 	if overview.DefaultBranch == "" || !commitID.MatchString(overview.Head) {
 		return nil, errors.New("missing cached default branch or commit")
+	}
+	if err := overview.checkPullTargets(); err != nil {
+		return nil, err
 	}
 	return &overview, nil
 }

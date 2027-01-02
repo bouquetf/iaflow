@@ -16,7 +16,7 @@ func TestDeliveryOverview(t *testing.T) {
 		fixtures := map[string]string{
 			"":                    `{"default_branch":"trunk"}`,
 			"/commits?per_page=1": fmt.Sprintf(`[{"sha":"%s"}]`, main),
-			"/pulls?state=all&sort=updated&direction=desc&per_page=20": fmt.Sprintf(`[{"number":1,"state":"closed","base":{"ref":"staging"},"merged_at":"2026-01-01T00:00:00Z","merge_commit_sha":"%s"},{"number":2,"state":"open","draft":true,"merge_commit_sha":"%s"}]`, merge, merge),
+			"/pulls?state=all&sort=updated&direction=desc&per_page=20": fmt.Sprintf(`[{"number":1,"state":"closed","base":{"ref":"staging"},"merged_at":"2026-01-01T00:00:00Z","merge_commit_sha":"%s"},{"number":2,"state":"open","draft":true,"base":{"ref":"trunk"},"merge_commit_sha":"%s"}]`, merge, merge),
 			"/releases?per_page=20": `[{"tag_name":"v2","published_at":"2026-03-01T00:00:00Z"},{"tag_name":"v1","published_at":"2026-02-01T00:00:00Z"},{"tag_name":"preview","prerelease":true,"published_at":"2026-01-02T00:00:00Z"}]`,
 			"/tags?per_page=100":    fmt.Sprintf(`[{"name":"only-tag","commit":{"sha":"%[1]s"}},{"name":"v2","commit":{"sha":"%[1]s"}},{"name":"v1","commit":{"sha":"%[1]s"}},{"name":"preview","commit":{"sha":"%[1]s"}}]`, tag),
 		}
@@ -26,11 +26,22 @@ func TestDeliveryOverview(t *testing.T) {
 		d, err := collectDelivery("test/repo", read, func(a, b string) bool { return verified && a == merge && (b == main || b == tag) })
 		must(t, err)
 		p, q := d.Pulls[0], d.Pulls[1]
-		if d.DefaultBranch != "trunk" || p.Target != "staging" || p.State != "merged" || q.State != "draft" || q.Merge != "" || q.Release != "" || len(d.Releases) != 3 || len(d.Tags) != 4 {
+		if d.DefaultBranch != "trunk" || p.Target != "staging" || p.State != "merged" || q.Target != "trunk" || q.State != "draft" || q.Merge != "" || q.Release != "" || len(d.Releases) != 3 || len(d.Tags) != 4 {
 			t.Fatalf("invalid overview %+v", d)
 		}
 		if verified && (p.Release != "v1" || p.Integration != "verified") || !verified && (p.Release != "" || p.Integration != "unverified") {
 			t.Fatalf("invalid ancestry %+v", p)
+		}
+	}
+	for _, draft := range []bool{false, true} {
+		get := func(route string, v any) error {
+			if strings.HasPrefix(route, "/pulls?") {
+				return json.Unmarshal([]byte(fmt.Sprintf(`[{"number":9,"state":"open","draft":%t}]`, draft)), v)
+			}
+			return read(route, v)
+		}
+		if _, err := collectDelivery("test/repo", get, nil); err == nil {
+			t.Errorf("accepted missing PR target during sync (draft=%t)", draft)
 		}
 	}
 	if _, err := collectDelivery("a/b", func(string, any) error { return errors.New("offline") }, nil); err == nil {
