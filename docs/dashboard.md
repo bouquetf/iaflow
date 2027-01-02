@@ -356,6 +356,12 @@ gap has a code, class, owner, evidence reference and next step. Investigate
 missing evidence and unresolved reviews. Keep human decisions on the
 original question. A deterministic discrepancy still needs authorization.
 
+For a dependency, `Evidence` points to the active wait that names it or
+to the cycle start that declared it. For a legacy balance under investigation,
+it points to the latest closure, progress update or initial count. A proposed
+balance cites its task list. Unrelated activity advances the proposal's
+`after` checkpoint without replacing the evidence.
+
 The period runs from the first to the last recorded story timestamp.
 `Stories` counts distinct run and story pairs. `Closures` counts all
 `session.completed` events, including planning missions. `Partial` counts
