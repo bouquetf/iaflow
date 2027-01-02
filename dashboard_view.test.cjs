@@ -163,10 +163,10 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
       await page.locator('#map button').filter({hasText:'Inventory'}).click();
       await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...data,Stories:[{...active,Session:'completed'}]});
       assert.equal(await page.locator('#story-title').innerText(),'Inventory');
-      assert.match(await page.locator('#map').innerText(),/État indéterminé/);
+      assert.match(await page.locator('#map').innerText(),/Révisions à vérifier/);
       await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...data,Stories:[{...active,Session:'completed',Integration:'verified'}]});
       assert.doesNotMatch(await page.locator('#map').innerText(),/Terminée/);
-      const merged={...active,Session:'completed',RemoteSHA:candidate,Integration:'verified',History:active.History.map(e=>({...e,tasks:e.tasks?.map(task=>({...task,status:'done'}))}))};
+      const merged={...active,Session:'completed',RemoteSHA:candidate,CIAction:'',Integration:'verified',History:active.History.map(e=>({...e,tasks:e.tasks?.map(task=>({...task,status:'done'}))}))};
       await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...data,Stories:[merged]});
       assert.match(await page.locator('#map').innerText(),/Terminée/);
       const conflict={...merged,Integration:'pending',GitHubPulls:[1],PullRequest:'',DependsOn:['missing']};
@@ -190,22 +190,106 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
       const stale={...local,Story:'C',VerdictRevision:tested};
       const denied={...included,Story:'D',Verdict:'NO GO'};
       await update([local,included,stale,denied]);
-      assert.deepEqual(await page.locator('#metrics b').allTextContents(),['4','1','1','2']);
+      assert.deepEqual(await page.locator('#metrics b').allTextContents(),['3','0','0','0']);
       await page.locator('#filter').selectOption({label:'Prête pour intégration'});
       assert.match(await page.locator('#map').innerText(),/Contrôles locaux terminés/);
       assert.match(await page.locator('#stories .why').innerText(),/intégration non confirmée/);
       await page.locator('#filter').selectOption({label:'Terminée'});
       assert.match(await page.locator('#stories .why').innerText(),/origin\/main/);
+      await page.locator('#filter').selectOption({label:'À vérifier'});
+      assert.match(await page.locator('#map').innerText(),/5\/5 · Aucun verdict positif à jour/);
+      assert.match(await page.locator('#map').innerText(),/Verdict NO GO/);
+      await page.locator('#filter').selectOption({label:'Session terminée'});
+      assert.equal(await page.locator('#map button').count(),1);
+      assert.match(await page.locator('#stories .why').innerText(),/ni intégration vérifiée/);
+      await page.locator('#filter').selectOption({index:0});
+      await update([{...local,Completed:2,Integration:'merged'}, {...local,Story:'B',Integration:'merged',PullRequest:'#73'},
+        {...local,Story:'C',Planned:0,Completed:0}, {...local,Story:'D',CI:'blocked'}]);
+      assert.deepEqual(await page.locator('#metrics b').allTextContents(),['4','0','0','0']);
+      assert.match(await page.locator('#map .incomplete-node').innerText(),/2\/5/);
+      assert.match(await page.locator('#map .integration-node').innerText(),/Fusion consignée · #73/);
+      assert.match(await page.locator('#map .ci-node').innerText(),/CI à vérifier/);
       await page.locator('#filter').selectOption({label:'État indéterminé'});
-      assert.match(await page.locator('#map').innerText(),/sans intégration vérifiée/);
-      assert.match(await page.locator('#map').innerText(),/Verdict négatif/);
+      assert.equal(await page.locator('#map button').count(),1);
+      assert.match(await page.locator('#map').innerText(),/nombre de tâches inconnu/);
       await page.locator('#filter').selectOption({index:0});
       await update([{...local,History:active.History},{...local,Story:'B',CI:'failed'}]);
       assert.match(await page.locator('#map').innerText(),/Tâches inachevées · T2, T3, T4, T5/);
-      assert.match(await page.locator('#map').innerText(),/Vérifier la CI avant intégration/);
+      assert.match(await page.locator('#map').innerText(),/Vérifier la CI · failed/);
       assert.equal(await page.locator('#map .ready-node').count(),0);
-      const workspace = async (changes={},stories=[included]) => {
-        await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...initial,Stories:stories,Heartbeat:new Date().toISOString(),
+      const end={type:'session.completed',cycle:'001',revision:candidate,eventId:'end'};
+      const finished={...local,History:[end],Verdict:'unknown',LastCI:null,RemoteSHA:'',TargetBranch:'',DependsOn:[]};
+      const next={...active,Story:'B',RunID:'next',DependsOn:[],CIAction:'',History:[
+        {type:'cycle.started',eventId:'start',cycle:'001',revision:tested}]};
+      const track=async(tracking,source=finished,destination=next)=>page.evaluate(
+        x=>window.iaflowUpdate(x),{...initial,Stories:[source,destination],
+          Plan:[{runId:'run',story:'A',tracking:{after:'end',...tracking}}]});
+      await track({local:true});
+      assert.equal(await page.locator('#map .local-node').count(),1);
+      assert.deepEqual(await page.locator('#metrics b').allTextContents(),['0','0','0','0']);
+      for (const change of [{Completed:2},{PullRequest:'7'},{CI:'failed'},{Verdict:'NO GO'},
+        {Release:'v1'},{Environment:'prod'},{RemoteSHA:candidate},{History:[end,{...end,eventId:'later'}]}]) {
+        await track({local:true},{...finished,...change});
+        assert.equal(await page.locator('#map .local-node').count(),0);
+      }
+      const link={runId:'next',story:'B',start:'start'};
+      await track({...link,start:'missing'});
+      assert.equal(await page.locator('#map .transferred-node').count(),0);
+      await track(link);
+      await page.locator('#filter').selectOption({label:'Repris ailleurs'});
+      await page.getByRole('button',{name:/Voir la reprise/}).click();
+      assert.match(await page.locator('#stories').innerText(),/next \/ B/);
+      assert.equal(await page.locator('#story-title:focus').count(),1);
+      await track(link,{...finished,Decision:a.Decision});
+      assert.deepEqual(await page.locator('#metrics b').allTextContents(),['0','1','0','0']);
+      const source={...finished,History:[{...next.History[0],revision:candidate,sequence:1},
+        {...end,causationId:'start',sequence:2,timestamp:time}]};
+      const follow={...next,RunID:'run',History:[{...next.History[0],revision:candidate,
+        eventId:'end/followup',causationId:'end',sequence:3,timestamp:time}]};
+      await update([source,follow]);
+      assert.equal(await page.locator('#map .transferred-node').count(),1);
+      for (const [change,status] of [[{Completed:1},'incomplete'],[{LocalSHA:tested},'heads'],
+        [{Verdict:'NO GO'},'negative'],[{CI:'failed'},'ci']]) {
+        await update([{...source,...change},follow]);
+        await page.locator('#map .'+status+'-node').click({timeout:2000});
+        assert.equal(await page.getByRole('button',{name:/Voir la reprise/}).count(),1);
+        assert.equal(await page.locator('#metrics b').first().innerText(),'1');
+      }
+      for (const change of [{causationId:'wrong'},{sequence:4},{timestamp:'2026-01-16T12:05:00Z'}]) {
+        await update([source,{...follow,History:[{...follow.History[0],...change}]}]);
+        assert.equal(await page.locator('#map .transferred-node').count(),0);
+      }
+      await update([finished,follow]);
+      assert.equal(await page.locator('#map .transferred-node').count(),0);
+      await update([source,{...follow,History:[{...next.History[0],eventId:'old'},...follow.History]}]);
+      assert.equal(await page.locator('#map .transferred-node').count(),0);
+      await page.evaluate(x=>window.iaflowUpdate(x),{...initial,Stories:[
+        {...finished,History:[{...end,type:'cycle.started',eventId:'first'},end]},
+        {...finished,Story:'B',History:[{...end,type:'cycle.started',eventId:'second'},{...end,eventId:'other'}]}],
+        Plan:[{runId:'run',story:'A',tracking:{after:'end',runId:'run',story:'B',start:'second'}},
+          {runId:'run',story:'B',tracking:{after:'other',runId:'run',story:'A',start:'first'}}]});
+      assert.equal(await page.locator('#map .transferred-node').count(),0);
+      assert.equal(await page.locator('#map .ended-node').count(),2);
+      const confirmed={...finished,PullRequest:'7',Integration:'merged',
+        Inclusion:{...included.Inclusion,Kind:'verified-pr'}};
+      await update([{...confirmed,CIAction:'rerun-ci'}]);
+      assert.equal(await page.locator('#map .ci-node').count(),1);
+      assert.equal(await page.locator('#metrics b').first().innerText(),'1');
+      await update([confirmed,{...confirmed,Story:'B',Completed:1},c,d,
+        {...d,Story:'E',Wait:{phase:'wait.external',message:'Wait'}}]);
+      assert.equal(await page.locator('#map .integrated-node').count(),1);
+      assert.match(await page.locator('#map .incomplete-node').innerText(),/Intégration confirmée · PR #7/);
+      assert.deepEqual(await page.locator('#metrics b').allTextContents(),['1','1','1','1']);
+      const queue=page.locator('#metrics button').first();
+      await queue.focus();
+      await page.keyboard.press('Enter');
+      assert.equal(await page.locator('#map button').count(),1);
+      assert.equal(await queue.getAttribute('aria-pressed'),'true');
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+      await queue.click();
+      assert.equal(await page.locator('#map button').count(),5);
+      const workspace = async (changes={},stories=[included],Plan=[]) => {
+        await page.evaluate(snapshot=>window.iaflowUpdate(snapshot),{...initial,Stories:stories,Plan,Heartbeat:new Date().toISOString(),
           Workspace:{Target:'origin/main',Checked:true,Uncommitted:0,...changes}});
         return page.locator('#workflow').innerText();
       };
@@ -213,6 +297,15 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
       assert.match(await workspace({Pending:['feature/test']}),/À intégrer · feature\/test/);
       assert.match(await workspace({Checked:false}),/Vérification Git incomplète/);
       assert.match(await workspace({},[included,local]),/Stories ouvertes · 1/);
+      const localPlan=[{runId:'run',story:'A',tracking:{after:'end',local:true}}];
+      assert.match(await workspace({},[finished],localPlan),/Stories ouvertes · 1/);
+      assert.equal(await page.locator('#map .local-node').count(),1);
+      const destination={...included,RunID:'next',History:next.History};
+      const transferPlan=[{runId:'run',story:'A',tracking:{after:'end',...link}}];
+      assert.match(await workspace({},[finished,destination],transferPlan),/Stories ouvertes · 1/);
+      assert.equal(await page.locator('#map .transferred-node').count(),1);
+      assert.match(await workspace({},[confirmed,destination],transferPlan),/Workflow terminé/);
+      await workspace({},[included,local]);
       await page.locator('#filter').selectOption({label:'Terminée'});
       assert.match(await page.locator('#workflow').innerText(),/Workflow ouvert/);
       assert.match(await workspace(),/Workflow terminé/);

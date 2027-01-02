@@ -89,13 +89,30 @@ func (s *dashSnapshot) checkInclusions(dir, branch string) {
 				continue
 			}
 		}
+		hasBase := dashboardRevision.MatchString(story.Base)
+		if hasBase && strings.HasPrefix(rev, story.Base) {
+			continue
+		}
+		// A squash can put the merge on the target without the candidate
+		// being an ancestor. Bind both full IDs to the exact verified PR.
+		number := strings.TrimPrefix(story.PullRequest, "#")
+		if s.Delivery != nil && story.Integration == "merged" && story.TargetBranch == branch &&
+			story.Revision == rev && trees[story.MergeCommit] != "" &&
+			!(hasBase && strings.HasPrefix(story.MergeCommit, story.Base)) {
+			matched := slices.ContainsFunc(s.Delivery.Pulls, func(pr pullSummary) bool {
+				return pr.Number > 0 && strconv.Itoa(pr.Number) == number && pr.Target == branch &&
+					pr.State == "merged" && pr.Integration == "verified" &&
+					pr.Head == rev && pr.Merge == story.MergeCommit
+			})
+			if matched {
+				story.Inclusion = &dashInclusion{Ref: "origin/" + branch, Tip: tip, Commit: story.MergeCommit, Kind: "verified-pr", Evidence: "PR #" + number}
+				continue
+			}
+		}
 		changed := slices.ContainsFunc(story.History, func(e dashEvent) bool {
 			return e.Type == "revision.changed" && e.Cycle == story.Cycle && e.Revision == story.Revision
 		})
 		if !changed && (story.MergeCommit == "" || story.MergeCommit != rev) {
-			continue
-		}
-		if dashboardRevision.MatchString(story.Base) && strings.HasPrefix(rev, story.Base) {
 			continue
 		}
 		mark := func(kind, id, evidence string) {
@@ -119,7 +136,7 @@ func (s *dashSnapshot) checkInclusions(dir, branch string) {
 			continue
 		}
 		for _, pr := range s.Delivery.Pulls {
-			if pr.State != "merged" || pr.Target != branch || story.PullRequest != "#"+strconv.Itoa(pr.Number) || trees[pr.Head] == "" {
+			if pr.State != "merged" || pr.Target != branch || number != strconv.Itoa(pr.Number) || trees[pr.Head] == "" {
 				continue
 			}
 			if pr.Head == rev && pr.Branch == story.Branch {

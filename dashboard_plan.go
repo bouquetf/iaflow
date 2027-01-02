@@ -13,12 +13,22 @@ import (
 
 // Optional display data never starts a session or changes journal decisions.
 type dashPlanEntry struct {
+	Tracking  *dashTracking  `json:"tracking,omitempty"`
 	Component *dashComponent `json:"component,omitempty"`
 	RunID     string         `json:"runId"`
 	Story     string         `json:"story"`
 	DependsOn []string       `json:"dependsOn,omitempty"`
 	Cancelled bool           `json:"cancelled,omitempty"`
 	dashDetails
+}
+
+// Tracking labels are scoped to one journal checkpoint and never change replay.
+type dashTracking struct {
+	After string `json:"after"`
+	Local bool   `json:"local,omitempty"`
+	RunID string `json:"runId,omitempty"`
+	Story string `json:"story,omitempty"`
+	Start string `json:"start,omitempty"`
 }
 
 type dashDetails struct {
@@ -85,6 +95,18 @@ func readDashPlan(path string) ([]dashPlanEntry, error) {
 		}
 		if c := entry.Component; c != nil && (c.Cycle == "" || !commitID.MatchString(c.Source) || !commitID.MatchString(c.Commit) || strings.TrimSpace(c.Evidence) == "") {
 			return nil, invalid
+		}
+		if tr := entry.Tracking; tr != nil {
+			if strings.TrimSpace(tr.After) == "" {
+				return nil, invalid
+			}
+			if tr.Local {
+				if tr.RunID != "" || tr.Story != "" || tr.Start != "" {
+					return nil, invalid
+				}
+			} else if strings.TrimSpace(tr.RunID) == "" || strings.TrimSpace(tr.Story) == "" || strings.TrimSpace(tr.Start) == "" || key == [2]string{tr.RunID, tr.Story} {
+				return nil, invalid
+			}
 		}
 		seen[key] = true
 	}

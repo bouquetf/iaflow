@@ -84,6 +84,10 @@ question on the current revision. After integration verify the default
 branch, record delivery and recheck all worktrees before reporting completion.
 
 The banner uses the full story set even when a filter hides open stories.
+It checks each source independently of the **Local work complete** and
+**Continued elsewhere** labels. These sessions appear in history but keep
+the workflow open unless their own records establish completion or
+cancellation. Finishing the destination alone cannot close its source.
 It shows the last observed target, uncommitted file count and branches with
 outstanding changes. The CLI exposes the Git observation under `Workspace`
 in `dashboard status --json`. A successful scan (`Checked`) can still
@@ -119,14 +123,20 @@ report unfinished work.
 
 ### Reading story states
 
-The top counters and filters use the same rules as the diagram. Read the
+The four counters filter the diagram by agent actions, human decisions,
+external waits and dependency waits. Select a counter again to clear it.
+Counts are per session and story, including when several questions share
+a panel. Agent actions include checks, local readiness for integration,
+requested reviews and CI actions. Running work alone needs no intervention.
+History includes closed, cancelled, local and transferred sessions. Read the
 reason on a node or its card. The session, recorded integration, CI and
 deployment remain separate observations. A display label never closes a
 story or authorizes a merge.
 
 - Decisions and explicit waits take priority. A running session shows
   work in progress. A completed session with a next cycle, conflicting
-  heads, unfinished tasks or a current negative verdict needs clarification.
+  heads, unfinished tasks, a current negative verdict or a CI issue needs
+  clarification even when a transfer or integration is confirmed.
 - **Completed** requires integration evidence. The view accepts a recorded
   verified integration or a local Git match described below. Legacy stories
   without an integration observation, PR or target may use an exact linked
@@ -135,8 +145,48 @@ story or authorizes a merge.
   complete, a positive verdict on that cycle and revision, no recorded CI
   issue and no confirmed merge. Local readiness can include reservations.
   Publication, remote CI and human approval remain separate.
-- **Undetermined** explains missing or conflicting observations. Check the
-  indicated revision, task, verdict or CI result before updating the journal.
+- **Needs checking** groups the following filters. **Session ended** shows
+  the final task count when all counted tasks are complete but readiness or
+  integration is unconfirmed. **Tracking mismatch** shows the recorded count
+  or unfinished IDs. Reconcile the task log before repeating any work.
+- **Check revisions**, **NO GO verdict**, **Check CI** and **Check integration**
+  identify the first applicable check. A recorded merge alone still requires
+  verification on the target branch. **Undetermined** covers missing context
+  such as a dependency without history or a session without task counts or
+  integration evidence. All these entries remain open.
+
+- **Integration confirmed** requires the recorded target, PR number (with or
+  without a leading hash), full candidate and merge IDs to match a verified
+  merged PR in the cached snapshot. The merge must be reachable on the local
+  remote-tracking branch. A conflicting task count still requires attention.
+- **Continued elsewhere** links to the destination of a dashboard followup
+  pair or an explicit plan link. Automatic detection checks the previous
+  source event, consecutive sequence numbers, matching timestamps, revision
+  and event IDs, and a fresh destination. The link stays on the source card
+  when a conflict requires attention. Links never transfer approvals, checks
+  or completion.
+- **Local work complete** requires an explicit local designation and all
+  counted tasks complete, with no recorded remote head, PR, target branch,
+  merge, CI result, release, environment or deployment. A comparison SHA
+  alone does not establish a delivery target. A missing PR or a free-text
+  message is insufficient.
+
+For historical records, add optional tracking metadata to the matching
+entries in the private dashboard plan. Bind `after` to the last event ID
+of the completed source session. For transfers, identify the exact destination
+run, story and cycle start event. Never infer a transfer from a story number.
+For example, these are two independent plan entries:
+
+```json
+[
+  {"runId":"prep","story":"A","tracking":{"after":"prep-end","local":true}},
+  {"runId":"old","story":"B","tracking":{"after":"handoff","runId":"new","story":"B","start":"new-start"}}
+]
+```
+
+Rebuild after editing the plan. A newer source event invalidates the label.
+Unresolved or circular links are ignored. The source keeps its own status.
+Remove the tracking field to revert. The journal and dispatcher are unchanged.
 
 The offline Git check inspects up to 5,000 commits reachable from the local
 `origin/<default branch>` ref using the project setting or cached GitHub
