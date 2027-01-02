@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.10.0
+
+- Explore story dependencies, outcomes, task graphs, status explanations,
+  commit subjects and timelines in the local dashboard. Use an optional
+  private plan to include work that has not started.
+- Distinguish readiness from verified integration. Keep the workflow open
+  for outstanding changes across worktrees, pending branches and known
+  open pull requests targeting the default branch.
+- Show incomplete observations instead of reporting completion when a
+  dashboard source is unreadable or an open or draft PR lacks a target.
+- This release also includes the changes listed under 0.8.1 and 0.9.0
+  since the last published release, 0.8.0.
+
+Upgrade the CLI and dashboard monitors together before using new event
+fields. Stop older monitors, preview the project update with
+`iaflow update --dry-run`, then apply the reviewed update and run
+`iaflow doctor`. Rebuild the dashboard, restart monitoring and reload
+the page. Existing v1 journals need no migration.
+
 ## 0.9.0
 
 - Document the delivery workflow, human decisions and local extension points.
