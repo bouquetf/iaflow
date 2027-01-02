@@ -70,7 +70,7 @@ li:before{content:'';position:absolute;left:-.29rem;top:.5rem;background:var(--a
 .running-node{--tone:#88cfff}
 .integrated-node,.local-node,.done-node{--tone:var(--accent)}
 .dependency-node{--tone:#8acbff}
-.external-node{--tone:#d8baff}
+.external-node,.deferred-node{--tone:#d8baff}
 .human-node,.decision-node{--tone:var(--warn)}
 .blocked-node,.cancelled-node{--tone:#ffaba5}
 #story-title{font-size:1.35rem;margin:.75rem 0;scroll-margin-top:1rem}
@@ -137,6 +137,7 @@ const states = {
   done:t('Completed','Terminée'), cancelled:t('Cancelled','Annulée'),
   blocked:t('Blocked','Bloquée'), decision:t('Waiting for a decision','En attente de décision')
 };
+const taskStates={...states,deferred:t('Deferred','Différée'),transferred:t('Transferred','Transférée')};
 const checks=['ended','incomplete','heads','negative','ci','integration','unknown'];
 const workflowClosed=status=>['done','integrated','cancelled'].includes(status);
 const trackingLabel=s=>['local','transferred'].includes(s.Status);
@@ -257,7 +258,7 @@ function projectStories(snapshot) {
     }
     s.Outcome=p?.outcome;
     s.Ticket=p?.ticket;
-    s.Tasks=p?.tasks;
+    s.PlanTasks=p?.tasks;
     const commits=new Set(p?.commits);
     const branches=new Set();
     for (const e of s.History||[]) {
@@ -271,6 +272,7 @@ function projectStories(snapshot) {
       if (e.type==='revision.changed' || e.type==='cycle.started') commits.add(e.revision);
       if (e.localSha && e.localSha!=='unknown') commits.add(e.localSha);
     }
+    if (s.Inventory) s.Tasks=s.Inventory.tasks;
     if (s.Branch) branches.add(s.Branch);
     s.Branches=[...branches];
     s.Commits=[...commits].filter(id=>/^[a-f0-9]{40}$/.test(id));
@@ -355,7 +357,7 @@ function graph(parent,items,select) {
       nodes.set(item.id,node);
       const head=add(node,'span','','row');
       add(head,'strong',item.id);
-      add(head,'span',states[item.state],'badge');
+      add(head,'span',(select?states:taskStates)[item.state],'badge');
       if (item.label) add(node,'span',item.label,'outcome');
       if (item.reason) add(node,'small',item.reason);
       if (item.deps?.length) {
@@ -420,14 +422,23 @@ function storyMap(stories,opened) {
   }
   card(list,stories.find(s=>storyKey(s)===selected),opened);
 }
+function taskReason(task) {
+  const dest=task.transfer;
+  return [task.reason,dest && [dest.story,dest.cycle,dest.id].join(' / ')].filter(Boolean).join(' · ');
+}
 function showTasks(box,s) {
   add(box,'h4',t('Task graph','Graphe des tâches'));
-  if (!s.Tasks?.length) {
+  const tasks=s.Tasks ?? s.PlanTasks;
+  if (!tasks?.length) {
     add(box,'p',t('No task details recorded','Détail des tâches non renseigné')+
       (s.Planned?' · '+s.Completed+' / '+s.Planned:''));
     return;
   }
-  graph(box,s.Tasks.map(task=>({id:task.id,state:task.status,deps:task.dependsOn,label:task.label})));
+  if (!s.Tasks) add(box,'p',t('From the private plan','Issu du plan privé'));
+  graph(box,tasks.map(task=>({id:task.id,state:task.status,deps:task.dependsOn,label:task.label,reason:taskReason(task)})));
+  const dispositions=['deferred','transferred','cancelled'].filter(status=>s.Dispositions?.[status]);
+  if (dispositions.length) fields(box,[[t('Task dispositions','Sort des tâches'),
+    dispositions.map(status=>taskStates[status]+' · '+s.Dispositions[status]).join(' / ')]]);
 }
 
 const filters = [
@@ -731,11 +742,15 @@ function card(parent,s,opened) {
   for (const e of [...events].reverse()) {
     const item = add(list,'li');
     add(item,'time',date(e.timestamp)+' · '+e.cycle);
-    add(item,'div',[e.type,e.actor,e.phase,e.planned && (e.completed||0)+' / '+e.planned,e.verdict,e.option,e.question,e.pullRequest,e.localSha,e.remoteSha,e.ci,e.targetBranch,e.integration,e.mergeCommit,e.release,e.environment,e.deployment].filter(Boolean).join(' · '));
+    const inventory=e.inventory?.tasks;
+    const balance=inventory ? inventory.filter(task=>task.status==='done').length+' / '+inventory.length :
+      e.planned && (e.completed||0)+' / '+e.planned;
+    add(item,'div',[e.type,e.actor,e.phase,balance,e.verdict,e.option,e.question,e.pullRequest,e.localSha,e.remoteSha,e.ci,e.targetBranch,e.integration,e.mergeCommit,e.release,e.environment,e.deployment].filter(Boolean).join(' · '));
     add(item,'p',[e.message,e.outcome,e.ticket,e.evidence,e.revision].filter(Boolean).join(' · '));
     if (e.mission) add(item,'p',[e.mission.type,e.mission.scope,e.mission.expected].join(' · '));
     if (e.result) add(item,'p',[missionResult,e.result.status,e.result.completed+' / '+e.result.planned].join(' · '));
-    for (const task of e.tasks||[]) add(item,'p',[task.id,task.label,states[task.status]].join(' · '));
+    for (const task of inventory||e.tasks||[])
+      add(item,'p',[task.id,task.label,taskStates[task.status],taskReason(task)].filter(Boolean).join(' · '));
   }
 }
 let current, lastContent, live, failed=false;

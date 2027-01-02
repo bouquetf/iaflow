@@ -49,7 +49,7 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 	}
 	cmd := strings.Join(args, " ")
 	if cmd == "capabilities" {
-		return json.NewEncoder(os.Stdout).Encode(map[string]bool{"checkedMissionV1": d.Enabled})
+		return json.NewEncoder(os.Stdout).Encode(map[string]bool{"checkedMissionV1": d.Enabled, "taskInventoryV1": d.Enabled})
 	}
 	if !d.Enabled && cmd != "stop" {
 		if cmd == "complete" {
@@ -157,14 +157,25 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 		if cmd == "complete" && (e.Type != "session.completed" || e.Result == nil) {
 			return errors.New("complete requires a session.completed event with result")
 		}
-		if e.Result != nil {
+		if e.Result != nil || e.Inventory != nil {
 			var top map[string]json.RawMessage
 			if err := json.Unmarshal(b, &top); err != nil {
 				return err
 			}
-			for key := range top {
+			for key, raw := range top {
 				if strings.EqualFold(key, "completed") || strings.EqualFold(key, "planned") {
-					return errors.New("put checked final counts inside result only")
+					if e.Result != nil {
+						return errors.New("put checked final counts inside result only")
+					}
+					done, total := e.Inventory.counts()
+					expected := total
+					if strings.EqualFold(key, "completed") {
+						expected = done
+					}
+					var count *int
+					if json.Unmarshal(raw, &count) != nil || count == nil || *count != expected {
+						return errors.New("count conflicts with task inventory")
+					}
 				}
 			}
 		}

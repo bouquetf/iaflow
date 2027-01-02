@@ -20,6 +20,17 @@ partial result record the remaining work, owner and condition for resuming.
 After a rejected write, reread the current checkpoint and resolve conflicts
 before retrying. Never erase the journal to repair a failed transition.
 
+## Tracking work across revisions
+
+Use the [task inventory](dashboard.md#scoped-task-inventory) when all
+journal clients support it. Record every task, including removed work
+with its disposition. Only done tasks count toward completion. Three
+done, one deferred and one blocked give 3/5. A change of target, source,
+PR or CI attempt requires a fresh scope comparison. Justify unaffected
+work and reopen affected tasks. Keep the candidate's CI and human decisions
+separate from that comparison. Track documentary closure in its own
+checked mission with a distinct cycle and fresh task IDs.
+
 ## Who does what
 
 Read down the diagram for a story delivered through a pull request.
