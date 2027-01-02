@@ -101,6 +101,12 @@ report unfinished work.
   default branch in the GitHub cache. A stale monitor, refresh failure,
   missing target, timeout or failed scan keeps the
   workflow open. Never discard changes to clear this warning.
+- An absent optional plan or delivery cache is normal. If an existing
+  file is unreadable or invalid, the workflow stays open. The banner
+  names the affected files and `dashboard status --json` lists them in
+  `UnavailableSources`. Repair `plan.json` or regenerate `delivery.json`
+  with `iaflow dashboard sync github`. The next successful refresh clears
+  the warning and checks the restored stories and pull requests again.
 - These checks are offline. They describe the last local snapshot and
   cannot establish the live server state. Refresh remote refs before
   integration and use `iaflow dashboard rebuild` to refresh immediately

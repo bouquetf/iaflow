@@ -68,6 +68,7 @@ type dashStory struct {
 	History                                                      []dashEvent
 }
 type dashSnapshot struct {
+	UnavailableSources                 []string          `json:",omitempty"`
 	Workspace                          *dashWorkspace    `json:",omitempty"`
 	Plan                               []dashPlanEntry   `json:",omitempty"`
 	Subjects                           map[string]string `json:",omitempty"`

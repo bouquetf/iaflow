@@ -220,6 +220,26 @@ test('Scoped decisions, keyboard navigation and grouped notifications', async ()
         Pulls:[{Number:9,Target:'main',State:'open'}]}}));
       assert.match(await page.locator('#workflow').innerText(),/PR ouvertes.*#9/);
       assert.match(await workspace(),/Workflow terminé/);
+      // A broken optional source must not silently remove outstanding work.
+      const sourceUpdate=async extra=>{
+        await page.evaluate(x=>window.iaflowUpdate(x),{...initial,Stories:[included],
+          Heartbeat:new Date().toISOString(),Workspace:{Checked:true},...extra});
+        return page.locator('#workflow').innerText();
+      };
+      for (const [file,valid] of [
+        ['plan.json',{Plan:[{runId:'run',story:'pending'}]}],
+        ['delivery.json',{Delivery:{DefaultBranch:'main',Head:candidate,Repository:'demo/example',
+          Pulls:[{Number:9,Target:'main',State:'open'}]}}]
+      ]) {
+        assert.match(await sourceUpdate(valid),/Workflow ouvert/);
+        const broken=await sourceUpdate({UnavailableSources:[file]});
+        assert.match(broken,/Workflow ouvert/);
+        assert.ok(broken.includes(file));
+        assert.match(await sourceUpdate(valid),/Workflow ouvert/);
+        assert.match(await sourceUpdate({}),/Workflow terminé/);
+      }
+      assert.match(await sourceUpdate({UnavailableSources:['plan.json','delivery.json']}),/plan\.json.*delivery\.json/);
+      assert.match(await sourceUpdate({}),/Workflow terminé/);
       await page.evaluate(()=>{failed=true; health()});
       assert.match(await page.locator('#workflow').innerText(),/Workflow ouvert/);
       assert.match(await workspace(),/Workflow terminé/);
