@@ -88,3 +88,10 @@ These settings are proposed. Extend the strict manifest decoder and test old man
 | D05 · Default workflow integration | D02, D03, D04 | Exercise bundled and extended workflows on new and existing projects, desktop and headless. Verify opt-out, restart and independent approval gates. |
 
 Pilot with parallel stories before expanding scope. Collect examples of confusing states, missed decisions and unnecessary alerts. Defer remote access, multi-user roles, direct agent control, Git actions, cost analytics and IDE integrations until real usage demonstrates a need.
+
+## Next priority after D08
+
+[Mission closure and progress reconciliation](mission-closure.md) is the
+next dashboard increment. Schedule D09 first for checked completion and
+legacy replay, then D10 for task inventories and D11 for reconciliation.
+Prepare consumer tests in parallel with D09.
