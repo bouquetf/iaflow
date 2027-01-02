@@ -165,6 +165,29 @@ func TestDashboardLocalSubjects(t *testing.T) {
 	check(story, "")
 	snap.Delivery = &deliveryOverview{Pulls: []pullSummary{{Number: 7, State: "merged", Target: "trunk", Merge: other, Head: sha}}}
 	check(story, "same-tree")
+	// A verified squash links the source to a different commit on trunk.
+	squash := story
+	squash.TargetBranch, squash.MergeCommit, squash.PullRequest = "trunk", sha, "7"
+	squash.History = []dashEvent{{Type: "cycle.started", Cycle: "1", Revision: other}}
+	pr := &snap.Delivery.Pulls[0]
+	pr.Head, pr.Merge, pr.Integration = other, sha, "verified"
+	check(squash, "verified-pr")
+	squash.PullRequest = "#7"
+	check(squash, "verified-pr")
+	for _, id := range []string{sha, sha[:7], other, other[:7]} {
+		squash.Base = id
+		check(squash, "")
+	}
+	squash.Base = ""
+	for _, field := range []*string{&pr.Head, &pr.Merge, &pr.Target, &pr.State, &pr.Integration, &squash.PullRequest, &squash.MergeCommit} {
+		original := *field
+		*field = "mismatch"
+		check(squash, "")
+		*field = original
+	}
+	pr.Merge, squash.MergeCommit = other, other
+	check(squash, "")
+	snap.Delivery = nil
 	story.Integration = "unknown"
 	story.MergeCommit = ""
 	story.PullRequest = ""
@@ -205,4 +228,23 @@ func TestDashboardLocalSubjects(t *testing.T) {
 	git("update-ref", "refs/remotes/origin/trunk", c.Commit)
 	c.ReviewedChanges = map[string]string{"component": "0/1"}
 	check(story, "")
+}
+
+func TestTrackingPlan(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plan.json")
+	for tracking, valid := range map[string]bool{
+		`{"after":"end","local":true}`:                               true,
+		`{"after":"end","runId":"next","story":"A","start":"begin"}`: true,
+		`{"local":true}`: false,
+		`{"after":"end","runId":"next","story":"A"}`:                false,
+		`{"after":"end","runId":"run","story":"A","start":"begin"}`: false,
+		`{"after":"end","local":true,"story":"B"}`:                  false,
+	} {
+		raw := `[{"runId":"run","story":"A","tracking":` + tracking + `}]`
+		must(t, os.WriteFile(path, []byte(raw), 0600))
+		entries, err := readDashPlan(path)
+		if (err == nil) != valid || valid && entries[0].Tracking.After != "end" {
+			t.Errorf("unexpected tracking result for %s: %v", tracking, err)
+		}
+	}
 }

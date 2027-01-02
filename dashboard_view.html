@@ -17,7 +17,9 @@ h3,p{margin:0}
 small,footer,dt,time,summary,p,.tag{font-size:.92rem;color:var(--dim)}
 footer{margin-top:2rem}
 #metrics,dl{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1rem}
-#metrics div,article,.notice{padding:1.3rem;background:#1a2936;border:1px solid var(--line);border-radius:1rem}
+#metrics button,article,.notice{padding:1.3rem;background:#1a2936;border:1px solid var(--line);border-radius:1rem}
+#metrics button{text-align:left;min-width:0}
+#metrics button[aria-pressed=true],#metrics button:hover{border-color:var(--accent)}
 #metrics b{display:block;font-size:1.85rem;font-variant-numeric:tabular-nums}
 dl{grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr));gap:.75rem}
 dd{margin:0}
@@ -40,7 +42,7 @@ li:before{content:'';position:absolute;left:-.29rem;top:.5rem;background:var(--a
 .tag{background:#101820;border-radius:.55rem;padding:.25rem .6rem}
 #workflow{margin-bottom:1.25rem}
 #workflow .good{border-left-color:var(--accent)}
-@media(max-width:620px){#metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}body{padding:1.25rem 4%}article,#metrics div,.notice{padding:1rem}}
+@media(max-width:620px){#metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}body{padding:1.25rem 4%}article,#metrics button,.notice{padding:1rem}}
 #delivery article{margin-top:1rem}
 #delivery h2{margin-bottom:0}
 #delivery .row{padding-block:.5rem}
@@ -63,10 +65,10 @@ li:before{content:'';position:absolute;left:-.29rem;top:.5rem;background:var(--a
 .node strong{font-size:1.05rem}
 .badge{color:var(--tone,var(--dim));font-size:.85rem;font-weight:650}
 .ready-node{--tone:#b9c9ff}
-.unknown-node{--tone:var(--warn)}
+.unknown-node,.ended-node,.incomplete-node,.heads-node,.negative-node,.ci-node,.integration-node{--tone:var(--warn)}
 .why{background:#101820;padding:.75rem 1rem;border-radius:.5rem;margin:.75rem 0;color:var(--tone,var(--dim))}
 .running-node{--tone:#88cfff}
-.done-node{--tone:var(--accent)}
+.integrated-node,.local-node,.done-node{--tone:var(--accent)}
 .dependency-node{--tone:#8acbff}
 .external-node{--tone:#d8baff}
 .human-node,.decision-node{--tone:var(--warn)}
@@ -125,12 +127,30 @@ const states = {
   human:t('Human input needed','Intervention humaine requise'),
   dependency:t('Waiting for a story','En attente d’une story'),
   external:t('External wait','Attente externe'), unknown:t('Undetermined','État indéterminé'),
+  ended:t('Session ended','Session terminée'), incomplete:t('Tracking mismatch','Incohérence de suivi'),
+  local:t('Local work complete','Travail local terminé'), transferred:t('Continued elsewhere','Repris ailleurs'),
+  integrated:t('Integration confirmed','Intégration confirmée'),
+  heads:t('Check revisions','Révisions à vérifier'), negative:t('NO GO verdict','Verdict NO GO'),
+  review:t('Review pending','Revue en attente'), ci:t('Check CI','CI à vérifier'), integration:t('Check integration','Intégration à vérifier'),
   ready:t('Ready for integration','Prête pour intégration'),
   done:t('Completed','Terminée'), cancelled:t('Cancelled','Annulée'),
   blocked:t('Blocked','Bloquée'), decision:t('Waiting for a decision','En attente de décision')
 };
+const checks=['ended','incomplete','heads','negative','ci','integration','unknown'];
+const workflowClosed=status=>['done','integrated','cancelled'].includes(status);
+const trackingLabel=s=>['local','transferred'].includes(s.Status);
+const historical=s=>workflowClosed(s.Status) || trackingLabel(s);
+const agentAction=s=>!historical(s) && !s.Decision && !s.Wait &&
+  (checks.includes(s.Status) || s.Status==='ready' || s.Review?.Status==='requested' || !!s.CIAction);
+const queues=[
+  [t('Agent actions','Actions de l’agent'),agentAction],
+  [t('Human decisions','Décisions humaines'),s=>s.Status==='human'],
+  [t('External waits','Attentes externes'),s=>s.Status==='external'],
+  [t('Dependency waits','Dépendances en attente'),s=>s.Status==='dependency']
+];
+const checkLabel=t('Needs checking','À vérifier');
 // The story state is a display projection. Never turn it into a delivery event.
-function explain(s) {
+function explain(s,showTracking=true) {
   const unknown=reason=>['unknown',reason];
   if (s.Decision) return ['human',s.Decision.question];
   if (s.Wait) {
@@ -144,14 +164,23 @@ function explain(s) {
   if (s.Session==='running') return ['running',s.Message||s.Activity||s.Phase||t('Session active','Session active')];
   if (s.NextCycle) return unknown(t('Next cycle not started','Cycle suivant non démarré')+' · '+s.NextCycle);
   if (s.Session!=='completed') return unknown(t('Check session','Vérifier la session')+' · '+s.Session);
+  if (s.Review && s.Review.Status!=='reported')
+    return ['review',s.Review.Status==='requested'?t('Start review','Lancer la revue'):t('Review in progress','Revue en cours')];
   if ([s.LocalSHA,s.RemoteSHA].some(id=>id && id!==s.Revision))
-    return unknown(t('Local or published head missing or different from the candidate','Révision locale ou publiée inconnue ou différente du candidat'));
-  if (s.Planned && s.Completed<s.Planned)
-    return unknown(t('Session ended with unfinished tasks','Session terminée avec des tâches inachevées'));
+    return ['heads',t('Compare local and published revisions with the candidate','Comparer les révisions locale et publiée au candidat')];
+  const verifiedPR=s.Inclusion?.Kind==='verified-pr'
+    ? 'PR #'+String(s.PullRequest).replace(/^#/,'')+' · '+s.Inclusion.Ref+' @ '+s.Inclusion.Commit.slice(0,8) : '';
+  if (s.Planned && (s.Completed||0)!==s.Planned)
+    return ['incomplete',(s.Completed||0)+'/'+s.Planned+' · '+t('Check the final task count','Vérifier le décompte final des tâches')+
+      (verifiedPR?' · '+states.integrated+' · '+verifiedPR:'')];
   const unfinished=s.Tasks?.filter(task=>task.status!=='done');
-  if (unfinished?.length) return unknown(t('Unfinished tasks','Tâches inachevées')+' · '+unfinished.map(task=>task.id).join(', '));
+  if (unfinished?.length) return ['incomplete',t('Unfinished tasks','Tâches inachevées')+' · '+unfinished.map(task=>task.id).join(', ')];
   const validated=s.VerdictRevision===s.Revision && s.VerdictCycle===s.Cycle;
-  if (validated && s.Verdict==='NO GO') return unknown(t('Negative verdict on this candidate','Verdict négatif sur ce candidat'));
+  if (validated && s.Verdict==='NO GO') return ['negative',t('Review findings on this candidate','Consulter les constats sur ce candidat')];
+  if (s.CIAction || (s.CI && !['unknown','not run','success','passed','pass'].includes(s.CI.toLowerCase())))
+    return ['ci',t('Check CI','Vérifier la CI')+' · '+(s.CIAction||s.CI)];
+  if (showTracking && s.Destination) return ['transferred',s.Destination.RunID+' / '+s.Destination.Story];
+  if (verifiedPR) return ['integrated',verifiedPR];
   if (s.Inclusion) {
     const i=s.Inclusion;
     const label={
@@ -166,16 +195,27 @@ function explain(s) {
     const pr=s.GitHubPulls?.find(id=>current.Delivery?.Pulls?.some(p=>p.Number===id && p.Integration==='verified'));
     if (pr) return ['done',t('Verified PR in GitHub snapshot','PR vérifiée dans l’instantané GitHub')+' #'+pr];
   }
-  if (s.CIAction || (s.CI && !['unknown','not run','success','passed','pass'].includes(s.CI.toLowerCase())))
-    return unknown(t('Check CI before integration','Vérifier la CI avant intégration')+' · '+(s.CIAction||s.CI));
+  if (showTracking && s.LocalOnly && s.Planned && s.Completed===s.Planned && !s.PullRequest && !s.TargetBranch &&
+      !s.RemoteSHA && !s.Release && !s.Environment &&
+      !s.MergeCommit && !s.GitHubPulls?.length && (!s.Integration || s.Integration==='unknown') &&
+      (!s.Deployment || s.Deployment==='unknown') && !s.LastCI && (!s.CI || s.CI==='unknown'))
+    return ['local',s.Completed+'/'+s.Planned+' · '+t('No delivery expected for this session','Aucune livraison attendue pour cette session')];
   if (s.Planned && s.Completed===s.Planned && validated && ['GO','PASS WITH RESERVATIONS'].includes(s.Verdict)
       && ['unknown','local branch','PR open'].includes(s.Integration) && !s.MergeCommit) {
     return ['ready',t('Local checks complete, integration not confirmed','Contrôles locaux terminés, intégration non confirmée')+' · '+s.Verdict];
   }
-  if (s.Integration && s.Integration!=='unknown')
-    return unknown(t('Integration not verified','Intégration non vérifiée')+' · '+s.Integration);
+  if (s.Integration && s.Integration!=='unknown') {
+    const observation=s.Integration==='merged'?t('Merge recorded','Fusion consignée'):s.Integration;
+    return ['integration',[observation,s.PullRequest,t('Verify inclusion on the target branch','Vérifier la présence sur la branche cible')].filter(Boolean).join(' · ')];
+  }
   if (!s.Planned) return unknown(t('No integration proof or task counts','Intégration non vérifiée et nombre de tâches inconnu'));
-  return unknown(t('Session ended without verified integration or a current positive verdict','Session terminée sans intégration vérifiée ni verdict positif à jour'));
+  if (s.Completed===s.Planned) {
+    const reason=validated && ['GO','PASS WITH RESERVATIONS'].includes(s.Verdict)
+      ? t('Check integration evidence','Vérifier la preuve d’intégration')
+      : t('No current positive verdict or verified integration','Aucun verdict positif à jour ni intégration vérifiée');
+    return ['ended',s.Completed+'/'+s.Planned+' · '+reason];
+  }
+  return unknown(t('Inconsistent task counts','Décompte des tâches incohérent'));
 }
 const state=s=>s.Status;
 function projectStories(snapshot) {
@@ -187,6 +227,13 @@ function projectStories(snapshot) {
     if (s.Wait?.phase==='wait.dependency') {
       s.Blockers=s.Wait.dependsOn?.length?s.Wait.dependsOn:s.DependsOn?.length===1?s.DependsOn:[];
       s.DependsOn=[...new Set([...(s.DependsOn||[]),...s.Blockers])];
+    }
+    const last=s.History?.at(-1);
+    if (s.Session==='completed' && !s.NextCycle && !s.Review && last?.cycle===s.Cycle && last?.revision===s.Revision) {
+      if (last?.eventId && p?.tracking?.after===last.eventId) {
+        s.LocalOnly=p.tracking.local && last.type==='session.completed';
+        s.Transfer=p.tracking.start && p.tracking;
+      }
     }
     s.Outcome=p?.outcome;
     s.Ticket=p?.ticket;
@@ -219,6 +266,41 @@ function projectStories(snapshot) {
       stories.push(stub);
     }
   }
+  // Resolve only exact journal links. A repeated story number is not a handoff.
+  const starts=new Map();
+  for (const dest of stories) {
+    for (const e of dest.History||[]) {
+      if (e.type==='cycle.started' && e.eventId)
+        starts.set(JSON.stringify([dest.RunID,e.eventId]),{dest,e});
+    }
+  }
+  for (const s of stories) {
+    if (s.Session!=='completed' || s.NextCycle || s.Review || s.Decision || s.Wait) continue;
+    const last=s.History?.at(-1);
+    if (!last?.eventId || last.cycle!==s.Cycle || last.revision!==s.Revision) continue;
+    const tr=s.Transfer;
+    const match=starts.get(JSON.stringify(tr?[tr.runId,tr.start]:[s.RunID,last.eventId+'/followup']));
+    if (!match || match.dest===s) continue;
+    const {dest,e}=match;
+    if (tr) {
+      if (tr.story===dest.Story) s.Destination=dest;
+      continue;
+    }
+    // The automatic follow-up writer appends a pair at a single checkpoint.
+    if (last.type==='session.completed' && last.causationId && last.causationId===s.History.at(-2)?.eventId &&
+        dest.History[0]===e && e.causationId===last.eventId && e.revision===s.Revision &&
+        e.sequence===last.sequence+1 && last.timestamp && e.timestamp===last.timestamp) s.Destination=dest;
+  }
+  // Reject circular links, including paths leading into a cycle.
+  const circular=stories.filter(s=>{
+    const seen=new Set();
+    for (let item=s;item;item=item.Destination) {
+      if (seen.has(item)) return true;
+      seen.add(item);
+    }
+    return false;
+  });
+  for (const s of circular) delete s.Destination;
   for (const story of stories) [story.Status,story.Reason]=explain(story);
   return stories;
 }
@@ -321,12 +403,14 @@ function showTasks(box,s) {
 const filters = [
   [t('All stories','Toutes les stories'), () => true],
   [t('Running','En cours'), s => state(s)==='running'],
-  [t('Decisions','Décisions'), s => s.Decision],
+  queues[1],
   [t('Interrupted','Interrompues'), interrupted],
-  [t('External waits','Attentes externes'), s => s.Wait?.phase==='wait.external'],
-  [t('Dependency waits','Dépendances en attente'), s => s.Wait?.phase==='wait.dependency'],
+  queues[2],queues[3],
   [t('New activity','Nouveautés'), s => changed(s)],
-  ...['pending','ready','done','cancelled','unknown'].map(id=>[states[id],s=>state(s)===id])
+  queues[0],
+  [t('History','Historique'),historical],
+  [checkLabel,s=>checks.includes(state(s))],
+  ...['pending','ready','review','done','integrated','local','transferred','cancelled',...checks].map(id=>[states[id],s=>state(s)===id])
 ];
 const filter = byID('filter');
 byID('title').textContent = t('Workflow dashboard','Tableau de bord');
@@ -506,6 +590,15 @@ function card(parent,s,opened) {
     const i=s.Inclusion;
     add(box,'p',[t('Local Git snapshot','Instantané Git local'),i.Ref+' @ '+i.Tip.slice(0,8),i.Evidence].filter(Boolean).join(' · '));
   }
+  if (s.Destination) {
+    const follow=add(box,'button',t('Open destination','Voir la reprise')+' · '+s.Destination.RunID+' / '+s.Destination.Story);
+    follow.onclick=()=>{
+      selected=storyKey(s.Destination);
+      filter.selectedIndex=0;
+      render();
+      byID('story-title').focus();
+    };
+  }
   if (s.Ticket) add(box,'p','Ticket · '+s.Ticket);
   if (s.Untracked) {
     add(box,'p',t('Referenced dependency without a plan or history','Dépendance citée sans plan ni historique'));
@@ -635,7 +728,8 @@ function workflowPanel(stories) {
   if (w?.Uncommitted) reasons.push(t('Uncommitted files','Fichiers à commiter')+' · '+w.Uncommitted);
   if (w?.Pending?.length) reasons.push(t('Not integrated','À intégrer')+' · '+w.Pending.join(', '));
   if (!w?.Checked) reasons.push(t('Git verification incomplete','Vérification Git incomplète'));
-  const open=stories.filter(s=>!['done','cancelled'].includes(state(s)));
+  // Tracking labels organize history but cannot supply integration evidence.
+  const open=stories.filter(s=>!workflowClosed(trackingLabel(s)?explain(s,false)[0]:s.Status));
   if (open.length) reasons.push(t('Open stories','Stories ouvertes')+' · '+open.length);
   if (!stories.length) reasons.push(t('No recorded stories','Aucune story enregistrée'));
   const box=add(panel,'div','','notice '+(reasons.length?'warn':'good'));
@@ -653,10 +747,16 @@ function render() {
   const opened = new Set([...document.querySelectorAll('details[open] summary')].map(n=>n.id));
   const metrics = byID('metrics'), attention = byID('attention'), list = byID('stories');
   for (const section of [metrics,attention,list]) section.replaceChildren();
-  add(add(metrics,'div','Stories'),'b',stories.length);
-  for (const id of ['done','ready','unknown']) {
-    const count=stories.filter(s=>state(s)===id).length;
-    add(add(metrics,'div',states[id]),'b',count,count?'badge '+id+'-node':'');
+  for (const queue of queues) {
+    const [label,match]=queue, index=filters.indexOf(queue);
+    const button=add(metrics,'button',label);
+    button.id='queue-'+index;
+    button.setAttribute('aria-pressed',String(filter.selectedIndex===index));
+    add(button,'b',stories.filter(match).length);
+    button.onclick=()=>{
+      filter.selectedIndex=filter.selectedIndex===index?0:index;
+      render();
+    };
   }
   for (const s of stories) {
     if (s.Review && s.Review.Status!=='reported') reviewPanel(attention,s);
@@ -670,7 +770,8 @@ function render() {
   jump.hidden=!attention.childElementCount;
   jump.textContent=t('View decisions and alerts ↓','Voir les décisions et alertes ↓');
   jump.onclick=()=>{attention.tabIndex=-1;attention.focus()};
-  const status = filters.slice(1,4).map(([label,match])=>label+' · '+stories.filter(match).length).join('   /   ')+'   /   '+
+  const status = 'Total'+' · '+stories.length+'   /   '+t('History','Historique')+' · '+stories.filter(historical).length+'   /   '+
+    filters.slice(1,4).map(([label,match])=>label+' · '+stories.filter(match).length).join('   /   ')+'   /   '+
     stories.filter(changed).length+' '+t('with new activity','avec des nouveautés');
   if (byID('status').textContent!==status) byID('status').textContent=status;
   deliveryPanel(opened);
