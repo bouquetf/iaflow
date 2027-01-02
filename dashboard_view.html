@@ -149,6 +149,22 @@ const queues=[
   [t('Dependency waits','Dépendances en attente'),s=>s.Status==='dependency']
 ];
 const checkLabel=t('Needs checking','À vérifier');
+// Exact historical labels only. They never establish CI success or integration.
+const legacyCISummaries=new Set([
+  'Linux and Windows passed',
+  'main passed on Linux and Windows',
+  'main and tag passed',
+  'test (ubuntu-latest) completed success / test (windows-latest) completed success / release completed skipped',
+  'test (ubuntu-latest) completed success / test (windows-latest) completed success / release completed success',
+  'test (windows-latest) completed success / test (ubuntu-latest) completed success / release completed success'
+]);
+function needsCICheck(s) {
+  if (s.CIAction) return true;
+  if (!s.CI || ['unknown','not run','success','passed','pass'].includes(s.CI.toLowerCase())) return false;
+  const historicalMatch=!s.LastCI && !s.CIFreshness &&
+    ['ancestor','same-tree'].includes(s.Inclusion?.Kind) && legacyCISummaries.has(s.CI);
+  return !historicalMatch;
+}
 // The story state is a display projection. Never turn it into a delivery event.
 function explain(s,showTracking=true) {
   const unknown=reason=>['unknown',reason];
@@ -177,7 +193,7 @@ function explain(s,showTracking=true) {
   if (unfinished?.length) return ['incomplete',t('Unfinished tasks','Tâches inachevées')+' · '+unfinished.map(task=>task.id).join(', ')];
   const validated=s.VerdictRevision===s.Revision && s.VerdictCycle===s.Cycle;
   if (validated && s.Verdict==='NO GO') return ['negative',t('Review findings on this candidate','Consulter les constats sur ce candidat')];
-  if (s.CIAction || (s.CI && !['unknown','not run','success','passed','pass'].includes(s.CI.toLowerCase())))
+  if (needsCICheck(s))
     return ['ci',t('Check CI','Vérifier la CI')+' · '+(s.CIAction||s.CI)];
   if (showTracking && s.Destination) return ['transferred',s.Destination.RunID+' / '+s.Destination.Story];
   if (verifiedPR) return ['integrated',verifiedPR];
