@@ -48,7 +48,13 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 		}
 	}
 	cmd := strings.Join(args, " ")
+	if cmd == "capabilities" {
+		return json.NewEncoder(os.Stdout).Encode(map[string]bool{"checkedMissionV1": d.Enabled})
+	}
 	if !d.Enabled && cmd != "stop" {
+		if cmd == "complete" {
+			return errors.New("dashboard disabled; no result recorded")
+		}
 		if cmd == "status --json" {
 			return json.NewEncoder(os.Stdout).Encode(dashSnapshot{Disabled: true})
 		}
@@ -93,6 +99,10 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 			}
 		}
 		for _, x := range s.Stories {
+			if x.Mission != nil || x.BalanceWarning != "" {
+				fmt.Println(x.RunID, x.Story, "mission tracking")
+				x.writeMission(os.Stdout)
+			}
 			if x.PullRequest != "" || x.Release != "" || x.TargetBranch != "" || x.MergeCommit != "" || x.Environment != "" {
 				fmt.Println(x.Story, x.PullRequest, x.TargetBranch, x.MergeCommit, x.Release, x.Environment)
 			}
@@ -127,7 +137,7 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 		return d.stop()
 	case "followup":
 		return d.followup(input)
-	case "record":
+	case "record", "complete":
 		b, err := io.ReadAll(io.LimitReader(input, 65537))
 		if err != nil {
 			return err
@@ -144,11 +154,25 @@ func dashboardCommand(root *os.Root, args []string, input io.Reader) error {
 		if dec.Decode(new(any)) != io.EOF {
 			return errors.New("expected exactly one dashboard event")
 		}
+		if cmd == "complete" && (e.Type != "session.completed" || e.Result == nil) {
+			return errors.New("complete requires a session.completed event with result")
+		}
+		if e.Result != nil {
+			var top map[string]json.RawMessage
+			if err := json.Unmarshal(b, &top); err != nil {
+				return err
+			}
+			for key := range top {
+				if strings.EqualFold(key, "completed") || strings.EqualFold(key, "planned") {
+					return errors.New("put checked final counts inside result only")
+				}
+			}
+		}
 		return d.record(e)
 	case "", "rebuild":
 		return dashLocked(d.dir, func() error { return d.publish(time.Now().UTC()) })
 	default:
-		return errors.New("usage: iaflow dashboard [status [--json]|report [--run ID] [--story ID]|record|followup|sync github|watch|stop|rebuild]")
+		return errors.New("usage: iaflow dashboard [capabilities|status [--json]|report [--run ID] [--story ID]|record|complete|followup|sync github|watch|stop|rebuild]")
 	}
 	return nil
 }

@@ -151,7 +151,7 @@ func dashAppendPair(dir string, e dashEvent, follow *dashEvent, validate func([]
 	}
 	seq := 1
 
-	for _, old := range events {
+	for i, old := range events {
 		if old.RunID != e.RunID {
 			continue
 		}
@@ -162,12 +162,15 @@ func dashAppendPair(dir string, e dashEvent, follow *dashEvent, validate func([]
 			if e.Timestamp.IsZero() {
 				e.Timestamp = old.Timestamp
 			}
-			a, err := json.Marshal(e)
-			if err != nil {
-				return err
-			}
-			b, _ := json.Marshal(old)
-			if bytes.Equal(a, b) {
+			if sameDashboardEvent(e, old) {
+				// Check the other half of an atomic retry too.
+				if follow != nil && follow.Type == "cycle.started" {
+					next := *follow
+					next.Sequence, next.Timestamp = old.Sequence+1, old.Timestamp
+					if i+1 >= len(events) || !sameDashboardEvent(events[i+1], next) {
+						return errors.New("conflicting dashboard event pair")
+					}
+				}
 				return nil
 			}
 			return errors.New("conflicting dashboard event ID")
@@ -213,4 +216,10 @@ func dashAppendPair(dir string, e dashEvent, follow *dashEvent, validate func([]
 		}
 	}
 	return dashWrite(path, append(append(previous[:end], line...), '\n'))
+}
+
+func sameDashboardEvent(a, b dashEvent) bool {
+	left, err := json.Marshal(a)
+	right, other := json.Marshal(b)
+	return err == nil && other == nil && bytes.Equal(left, right)
 }

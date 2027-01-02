@@ -236,6 +236,67 @@ dashboard:
 
 Zero intervals use the defaults shown. Set enabled to false to opt out. Stop an existing watcher before changing settings. Use consistent settings across worktrees. Leave out this section when rolling back to an older strict reader. Opening the page never starts an agent. The first start per run can launch a monitor and open the file on interactive desktops. CI and redirected output suppress opening.
 
+## Checked missions
+
+Run `iaflow dashboard capabilities` on every writer, reader and monitor
+sharing the journal. Require `{"checkedMissionV1":true}` on all of them.
+A missing command, disabled dashboard or unsupported client means use
+legacy cycles only. Version 0.10.0 cannot enforce this contract. After
+opting in keep a compatible reader, stop incompatible writers and retain
+the original journal. Never downgrade a checked closure to a legacy retry.
+
+Send each object on stdin. Start a new v1 cycle with `iaflow dashboard
+record`. The optional `mission` object opts this cycle into checked closure.
+Choose analysis, planning, implementation, validation, review, delivery,
+deployment, maintenance or coordination. The business `outcome` remains
+separate from the mission's expected result.
+
+```json
+{"version":1,"type":"cycle.started","runId":"guide","story":"plan","cycle":"001","revision":"rev1","eventId":"launch","planned":1,"mission":{"type":"planning","scope":"Checkout","expected":"Reviewable plan"}}
+```
+
+End with `iaflow dashboard complete` or send the same event to `record`.
+Use an evidence reference and the latest event ID for this run and story
+from `dashboard status --json` as `result.after`.
+
+```json
+{"version":1,"type":"session.completed","runId":"guide","story":"plan","cycle":"001","revision":"rev1","eventId":"finish","evidence":"plan.md","result":{"status":"completed","after":"launch","completed":1,"planned":1}}
+```
+
+The final counts belong inside `result`, with both integers present.
+Use `taskFree:true` with explicit 0/0 and evidence for work without tasks.
+Reconcile changes in scope with `task.updated` first. Checked task updates
+require a positive planned total. Completed missions
+require all tasks done and waits cleared. Resolve human questions before
+closing. For checked missions answer without `nextCycle`, record the
+result, then start any authorized successor cycle.
+For partial, suspended, failed, transferred or superseded results
+provide `remaining`, `owner` and `resume`. Use cancelled to end a cancelled
+mission. None of these statuses grants approval or proves integration.
+
+For a transfer or replacement, include `result.destination` with the exact
+`runId`, `story`, `cycle`, `revision` and `start` event ID of another checked
+mission that is still active at that cycle and revision. If it later moves,
+the original destination remains in history. To launch a fresh successor atomically, send the following to
+`iaflow dashboard followup` **instead of** the completion example.
+
+```json
+{"runId":"guide","story":"plan","cycle":"001","revision":"rev1","eventId":"move","after":"launch","actor":"lead","evidence":"draft.md","message":"Continue checkout planning","nextStory":"plan2","nextCycle":"001","nextMission":{"type":"planning","scope":"Checkout","expected":"Final plan"},"result":{"status":"transferred","after":"launch","completed":0,"planned":1,"remaining":"Finish draft","owner":"lead","resume":"Draft available","destination":{"runId":"guide","story":"plan2","cycle":"001","revision":"rev1","start":"move/followup"}}}
+```
+
+Validation and append share the journal lock. Repeating an identical
+request has one effect. A conflicting retry or stale checkpoint fails.
+Refresh the story before issuing a corrected event. Inspect `Mission`,
+`Result` and `BalanceWarning` in JSON or the scoped report. A successful
+mission does not close a story or authorize a merge.
+
+Legacy cycles remain readable without rewriting history. Explicit nonzero
+final counts update the balance, with conflicting totals or regressions
+flagged for review. A planned-only record keeps prior progress and supplies
+a plan when none was known. Legacy writers omitted zeros, so an absent
+balance cannot establish task-free work. The previous observations remain
+visible with a warning.
+
 ## Adapter contract
 
 Send one JSON object per command (up to 64 KiB). All events require version 1, eventId, runId, story, cycle, revision and type. Omit sequence and timestamp for local assignment. Sequence starts at 1 per run. Retry the identical object with its original ID. A conflicting duplicate, obsolete revision or sequence gap fails before commit. If rendering fails after commit, rebuild or retry. A partial trailing line is reported and saved separately on the next write. Complete invalid lines stop replay. Logs and snapshots grow with history.

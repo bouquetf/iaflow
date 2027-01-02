@@ -15,6 +15,49 @@ func TestReportShowsNextCycle(t *testing.T) {
 	}
 }
 
+func TestReportMissionBalance(t *testing.T) {
+	one, two := 1, 2
+	r := &dashResult{
+		Status: "transferred", After: "progress", Completed: &one, Planned: &two,
+		Remaining: "Inspect cart", Owner: "Ops", Resume: "CI passes",
+		Destination: &dashDestination{RunID: "next", Story: "B", Cycle: "002", Revision: "abc", Start: "start"},
+	}
+	s := dashStory{
+		Mission: &dashMission{Type: "planning", Scope: "Cart\n# Unsafe", Expected: "Plan v2"},
+		Cycle:   "001", Revision: "def", Session: "completed", Result: r, Completed: one, Planned: two, Integration: "verified",
+		History: []dashEvent{
+			{Type: "session.completed", Result: r, Cycle: "001", Revision: "def", Evidence: "plan.md"},
+			{Type: "delivery.updated", Evidence: "later.md"},
+		},
+	}
+	var out strings.Builder
+	s.writeReport(&out)
+	for _, want := range []string{
+		`Session "completed"`, "tasks 1 of 2", `integration "verified"`, `Mission "planning" / scope "Cart\n# Unsafe" / expected "Plan v2"`,
+		`Mission result "transferred" / after "progress" / evidence "plan.md"`,
+		`Remaining "Inspect cart" / owner "Ops" / resume "CI passes"`,
+		`Destination "next" / story "B" / cycle "002" / revision "abc" / start "start"`,
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Fatalf("missing %q in %s", want, out.String())
+		}
+	}
+	zero := 0
+	s.Result = &dashResult{Status: "completed", After: "start", TaskFree: true, Completed: &zero, Planned: &zero}
+	s.Completed, s.Planned, s.History[0].Result = 0, 0, s.Result
+	out.Reset()
+	s.writeReport(&out)
+	if !strings.Contains(out.String(), "tasks 0 of 0 (task-free)") {
+		t.Fatal(out.String())
+	}
+	s.Result, s.Mission, s.History, s.BalanceWarning = nil, nil, nil, "Ambiguous legacy closure"
+	out.Reset()
+	s.writeReport(&out)
+	if !strings.Contains(out.String(), "tasks unknown") || !strings.Contains(out.String(), s.BalanceWarning) || strings.Contains(out.String(), "task-free") {
+		t.Fatal(out.String())
+	}
+}
+
 func TestDashboardReport(t *testing.T) {
 	d := dashboard{dir: t.TempDir()}
 	events := cycleEvents()
