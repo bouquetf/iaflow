@@ -622,6 +622,9 @@ function workflowPanel(stories) {
   const panel=byID('workflow'), w=current.Workspace;
   panel.replaceChildren();
   const reasons=[];
+  if (current.UnavailableSources?.length) {
+    reasons.push(t('Cannot read','Lecture impossible')+' · '+current.UnavailableSources.join(', '));
+  }
   if (!live) reasons.push(t('Waiting for live data','En attente de données à jour'));
   const pulls=(current.Delivery?.Pulls||[]).filter(p=>['open','draft'].includes(p.State) && p.Target===current.Delivery.DefaultBranch);
   if (pulls.length) reasons.push(t('Open PRs in snapshot','PR ouvertes dans l’instantané')+' · '+pulls.map(p=>'#'+p.Number).join(', '));
@@ -733,7 +736,7 @@ window.iaflowUpdate = snapshot => {
   current=snapshot;
   failed=false;
   health();
-  const content = JSON.stringify([snapshot.Workspace,snapshot.Stories,snapshot.Plan,snapshot.Subjects,snapshot.Warnings,snapshot.Alerts,snapshot.Notifications,snapshot.Delivery]);
+  const content = JSON.stringify([snapshot.UnavailableSources,snapshot.Workspace,snapshot.Stories,snapshot.Plan,snapshot.Subjects,snapshot.Warnings,snapshot.Alerts,snapshot.Notifications,snapshot.Delivery]);
   if (content===lastContent) return;
   lastContent=content;
   notifications();

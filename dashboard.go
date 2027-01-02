@@ -170,6 +170,7 @@ func (d dashboard) snapshot(now time.Time) (dashSnapshot, error) {
 	s.loadStoryDetails(d.dir)
 	s.Delivery, err = d.deliveryCache()
 	if err != nil {
+		s.UnavailableSources = append(s.UnavailableSources, "delivery.json")
 		s.Warnings = append(s.Warnings, "Delivery snapshot unavailable. Run dashboard sync github.")
 	}
 	for i := range s.Stories {

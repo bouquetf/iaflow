@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -41,6 +42,51 @@ func TestDashboardStoryDetails(t *testing.T) {
 	if len(snap.Plan) != 0 || len(snap.Warnings) == 0 || len(snap.Stories) != 1 {
 		t.Fatal("malformed plan hid history")
 	}
+}
+
+func TestDashboardUnavailableSources(t *testing.T) {
+	d := dashboard{dir: t.TempDir()}
+	read := func(want ...string) dashSnapshot {
+		t.Helper()
+		s, err := d.snapshot(time.Now())
+		must(t, err)
+		if !slices.Equal(s.UnavailableSources, want) || len(s.Warnings) != len(want) {
+			t.Fatalf("expected %v, got %v (%v)", want, s.UnavailableSources, s.Warnings)
+		}
+		return s
+	}
+	write := func(name, content string) {
+		t.Helper()
+		must(t, os.WriteFile(filepath.Join(d.dir, name), []byte(content), 0600))
+	}
+	const plan = `[{"runId":"demo","story":"pending"}]`
+	const cache = `{"DefaultBranch":"main","Head":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","Pulls":[{"Number":9,"Target":"main","State":"open"}]}`
+	read() // Both optional files are absent.
+	write("plan.json", plan)
+	write("delivery.json", cache)
+	checkRestored := func() {
+		t.Helper()
+		s := read()
+		if len(s.Plan) != 1 || s.Plan[0].Story != "pending" || s.Delivery == nil || len(s.Delivery.Pulls) != 1 || s.Delivery.Pulls[0].State != "open" {
+			t.Fatal("missing restored work")
+		}
+	}
+	checkRestored()
+	write("plan.json", "[")
+	if s := read("plan.json"); s.Delivery == nil {
+		t.Fatal("plan failure hid delivery")
+	}
+	write("delivery.json", "{")
+	read("plan.json", "delivery.json")
+	write("plan.json", plan)
+	for _, bad := range []string{"{", "null", "{}"} {
+		write("delivery.json", bad)
+		if s := read("delivery.json"); len(s.Plan) != 1 {
+			t.Fatal("cache failure hid plan")
+		}
+	}
+	write("delivery.json", cache)
+	checkRestored()
 }
 
 func TestDashboardLocalSubjects(t *testing.T) {

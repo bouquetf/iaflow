@@ -94,6 +94,7 @@ func readDashPlan(path string) ([]dashPlanEntry, error) {
 func (s *dashSnapshot) loadStoryDetails(dir string) {
 	plan, err := readDashPlan(filepath.Join(dir, "plan.json"))
 	if err != nil {
+		s.UnavailableSources = append(s.UnavailableSources, "plan.json")
 		s.Warnings = append(s.Warnings, "Cannot read dashboard plan.json. Showing recorded stories only.")
 	}
 	s.Plan = plan

@@ -222,6 +222,11 @@ func (d dashboard) deliveryCache() (*deliveryOverview, error) {
 	if err = json.Unmarshal(b, &overview); err != nil {
 		return nil, err
 	}
+	// JSON null and empty objects decode without an error but cannot
+	// identify the target used to check open pull requests.
+	if overview.DefaultBranch == "" || !commitID.MatchString(overview.Head) {
+		return nil, errors.New("missing cached default branch or commit")
+	}
 	return &overview, nil
 }
 
